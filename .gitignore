@@ -1,0 +1,29 @@
+# macOS / Windows
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+
+# 本地构建、仿真和波形
+build/
+obj_dir/
+*.vvp
+*.vcd
+*.fst
+*.wdb
+
+# Vivado 运行目录、日志和实现产物
+.Xil/
+*.cache/
+*.gen/
+*.hw/
+*.ip_user_files/
+*.runs/
+*.sim/
+xsim.dir/
+*.jou
+vivado*.log
+vivado*.str
+*.dcp
+*.bit
+*.ltx
