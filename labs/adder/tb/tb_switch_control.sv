@@ -1,0 +1,136 @@
+`timescale 1ns/1ps
+
+module tb_switch_control;
+    localparam D = 4, LATENCY = D + 2, N = 10;
+    localparam [1:0] NONE = 0, PLUS = 1, MINUS = 2;
+    reg clk = 0, sw_mode = 1, sw_plus = 1, sw_minus = 1;
+    reg reset_switch = 0, center = 0;
+    wire decimal_mode, mode_changed;
+    wire [1:0] marker;
+    wire clear = reset_switch | mode_changed;
+    reg [1:0] sampled;
+
+    switch_control #(.DEBOUNCE_CYCLES(D), .WINDOW_CYCLES(N)) dut (.*);
+    always #5 clk = ~clk;
+    always @(posedge clk)
+        if (center && !clear) sampled <= marker;
+
+    task automatic check(input integer cycles, input bit mode, input bit changed,
+                         input [1:0] op);
+        repeat (cycles) begin
+            @(negedge clk);
+            if ({decimal_mode, mode_changed, marker} !== {mode, changed, op})
+                $fatal(1, "%0t: mode/change/op = %b/%b/%b, expected %b/%b/%b",
+                       $time, decimal_mode, mode_changed, marker, mode, changed, op);
+        end
+    endtask
+
+    task automatic consume(input [1:0] expected);
+        center = 1;
+        check(1, 1, 0, NONE);
+        center = 0;
+        if (sampled !== expected)
+            $fatal(1, "%0t: center sampled %b, expected %b", $time, sampled, expected);
+    endtask
+
+    initial begin
+        // 三个拨片上电已高，不能产生运算符。
+        check(LATENCY-1, 0, 0, NONE);
+        check(1, 1, 1, NONE);
+        check(LATENCY, 1, 0, NONE);
+        sw_plus = 0;
+        sw_mode = 0;
+        check(D-1, 1, 0, NONE);
+        sw_plus = 1;
+        sw_mode = 1;
+        check(LATENCY, 1, 0, NONE);
+
+        // 与中键同时确认；下一次中键不能重复消费。
+        sw_plus = 0;
+        check(LATENCY-1, 1, 0, NONE);
+        check(1, 1, 0, PLUS);
+        consume(PLUS);
+        consume(NONE);
+
+        // 后来的减号覆盖加号，重新计满 N 拍；到期后采样为空。
+        sw_plus = 1;
+        check(LATENCY-1, 1, 0, NONE);
+        check(1, 1, 0, PLUS);
+        sw_minus = 0;
+        check(LATENCY-1, 1, 0, PLUS);
+        check(N, 1, 0, MINUS);
+        check(1, 1, 0, NONE);
+        consume(NONE);
+
+        // 反向覆盖，第 N 拍仍能消费。
+        sw_minus = 1;
+        check(LATENCY-1, 1, 0, NONE);
+        check(1, 1, 0, MINUS);
+        sw_plus = 0;
+        check(LATENCY-1, 1, 0, MINUS);
+        check(N, 1, 0, PLUS);
+        consume(PLUS);
+        sw_plus = 1;
+        sw_minus = 0;
+        check(LATENCY-1, 1, 0, NONE);
+        check(1, 1, 0, PLUS);
+
+        // 两次拨动只相差一拍，消抖窗口重叠也必须保留先后顺序。
+        consume(PLUS);
+        sw_plus = 0;
+        check(1, 1, 0, NONE);
+        sw_minus = 1;
+        check(LATENCY-2, 1, 0, NONE);
+        check(1, 1, 0, PLUS);
+        check(1, 1, 0, MINUS);
+        consume(MINUS);
+        sw_minus = 0;
+        check(1, 1, 0, NONE);
+        sw_plus = 1;
+        check(LATENCY-2, 1, 0, NONE);
+        check(1, 1, 0, MINUS);
+        check(1, 1, 0, PLUS);
+
+        // 清零打断消抖，同时丢弃仍在同步链中的变化。
+        sw_plus = 0;
+        check(LATENCY-2, 1, 0, PLUS);
+        reset_switch = 1;
+        sw_minus = 1;
+        check(1, 1, 0, NONE);
+        reset_switch = 0;
+        check(LATENCY+1, 1, 0, NONE);
+        reset_switch = 1;
+        sw_minus = 0;
+        check(1, 1, 0, NONE);
+        reset_switch = 0;
+        sw_minus = 1;
+        check(LATENCY-1, 1, 0, NONE);
+        check(1, 1, 0, MINUS);
+        consume(MINUS);
+
+        // 清零不阻塞模式切换，二进制期间及进入十进制前的变化不补发。
+        reset_switch = 1;
+        sw_mode = 0;
+        check(LATENCY-1, 1, 0, NONE);
+        check(1, 0, 1, NONE);
+        reset_switch = 0;
+        sw_minus = 0;
+        check(LATENCY+1, 0, 0, NONE);
+        sw_mode = 1;
+        check(LATENCY-3, 0, 0, NONE);
+        sw_plus = 1;
+        check(2, 0, 0, NONE);
+        sw_minus = 1;
+        check(1, 1, 1, NONE);
+        check(LATENCY+1, 1, 0, NONE);
+        sw_plus = 0;
+        check(LATENCY-1, 1, 0, NONE);
+        check(1, 1, 0, PLUS);
+        sw_mode = 0;
+        check(LATENCY-1, 1, 0, PLUS);
+        check(1, 0, 1, NONE);
+        check(1, 0, 0, NONE);
+        $display("PASS tb_switch_control");
+        $finish;
+    end
+endmodule
