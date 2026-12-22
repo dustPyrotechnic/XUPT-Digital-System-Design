@@ -1,0 +1,1768 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Nexys 4 DDR (Rev. C) 真机实拍对照交互式图解</title>
+<style>
+  :root {
+    --bg: #0b1018;
+    --panel: #131b27;
+    --panel-2: #192334;
+    --border: #263449;
+    --text: #e6edf5;
+    --muted: #8fa3bc;
+    --accent: #38bdf8;
+    --green: #22c55e;
+    --red: #ef4444;
+    --amber: #f59e0b;
+    --purple: #a78bfa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+    min-height: 100vh;
+  }
+  header {
+    padding: 16px 26px;
+    background: linear-gradient(180deg, #111926 0%, #0b1018 100%);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  header h1 {
+    font-size: 19px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(34, 197, 94, 0.16);
+    color: #4ade80;
+    border: 1px solid rgba(34, 197, 94, 0.4);
+  }
+  .subtitle {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .filters { display: flex; flex-wrap: wrap; gap: 7px; }
+  .filter-btn {
+    background: var(--panel);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    padding: 6px 11px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .filter-btn:hover { color: var(--text); border-color: #3b5272; }
+  .filter-btn.active {
+    background: rgba(56, 189, 248, 0.16);
+    color: #fff;
+    border-color: var(--accent);
+  }
+
+  /* Guided Tour Bar */
+  .tour-bar {
+    max-width: 1560px;
+    margin: 14px auto 0;
+    padding: 0 24px;
+  }
+  .tour-card {
+    background: linear-gradient(90deg, rgba(14, 165, 233, 0.14) 0%, rgba(19, 27, 39, 0.96) 55%, rgba(30, 41, 59, 0.96) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    border-radius: 14px;
+    padding: 13px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .tour-info { flex: 1 1 520px; }
+  .tour-step-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #7dd3fc;
+    margin-bottom: 4px;
+  }
+  .tour-dots { display: inline-flex; gap: 5px; }
+  .tour-dot {
+    width: 18px;
+    height: 5px;
+    border-radius: 99px;
+    background: #263449;
+    cursor: pointer;
+    transition: background 0.18s;
+  }
+  .tour-dot.active { background: #38bdf8; }
+  .tour-dot.done { background: #22c55e; }
+  .tour-title { font-size: 15.5px; font-weight: 700; color: #f8fafc; margin-bottom: 3px; }
+  .tour-text { font-size: 13px; color: #cbd5e1; }
+  .tour-actions { display: flex; align-items: center; gap: 8px; }
+  .tour-btn {
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    padding: 8px 14px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .tour-btn:hover { border-color: #60a5fa; background: #1e2d45; }
+  .tour-btn.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+  .tour-btn.primary:hover { background: #0369a1; }
+  .tour-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .main {
+    display: grid;
+    grid-template-columns: minmax(630px, 1.48fr) minmax(370px, 1fr);
+    gap: 18px;
+    padding: 16px 24px 28px;
+    max-width: 1560px;
+    margin: 0 auto;
+  }
+  @media (max-width: 1120px) { .main { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .card-head {
+    padding: 11px 16px;
+    background: var(--panel-2);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+  .hint { font-size: 12px; color: var(--muted); font-weight: 400; }
+
+  .board-wrap {
+    padding: 12px;
+    background: radial-gradient(circle at 50% 35%, #162231 0%, #0d141f 100%);
+  }
+  svg#board { width: 100%; height: auto; display: block; user-select: none; }
+  .hotspot { cursor: pointer; transition: opacity 0.2s ease, filter 0.2s ease; }
+  .hotspot:hover { filter: brightness(1.18) drop-shadow(0 0 6px rgba(56, 189, 248, 0.7)); }
+  .hotspot.selected { filter: drop-shadow(0 0 9px rgba(56, 189, 248, 0.95)); }
+  .hotspot.selected .spot-ring,
+  .hotspot.spotlight .spot-ring { opacity: 1; animation: pulseRing 1.5s infinite; }
+  .hotspot.dimmed { opacity: 0.2; }
+  .spot-ring {
+    fill: none;
+    stroke: #38bdf8;
+    stroke-width: 2.8;
+    stroke-dasharray: 6 3;
+    opacity: 0;
+    pointer-events: none;
+  }
+  @keyframes pulseRing {
+    0%, 100% { stroke-opacity: 1; }
+    50% { stroke-opacity: 0.25; }
+  }
+  .callout-badge {
+    fill: #facc15;
+    stroke: #1e293b;
+    stroke-width: 1.4;
+  }
+  .callout-num {
+    fill: #0f172a;
+    font-size: 8.5px;
+    font-weight: 800;
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+  }
+
+  /* Interactive Sandbox */
+  .sandbox { margin-top: 16px; }
+  .sandbox-body {
+    padding: 14px 16px 16px;
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 14px;
+  }
+  @media (max-width: 780px) { .sandbox-body { grid-template-columns: 1fr; } }
+  .btn-pad {
+    background: #0e1622;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+  }
+  .btn-pad h4 {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .sim-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .dpad-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 56px);
+    grid-template-rows: repeat(3, 40px);
+    gap: 6px;
+  }
+  .sim-btn {
+    border: 1px solid #3c4d66;
+    background: #1f2b3d;
+    color: #e6edf5;
+    border-radius: 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.15;
+    transition: transform 0.06s, background 0.12s, box-shadow 0.12s;
+  }
+  .sim-btn span { font-size: 9.5px; font-weight: 500; color: var(--muted); }
+  .sim-btn:active, .sim-btn.pressed {
+    transform: translateY(2px);
+    background: #0284c7;
+    border-color: #7dd3fc;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.55);
+  }
+  .sim-btn.pressed span { color: #e0f2fe; }
+  .sim-btn.red {
+    background: #5b1a22;
+    border-color: #b91c1c;
+    padding: 9px 12px;
+    min-width: 132px;
+  }
+  .sim-btn.red:active, .sim-btn.red.pressed {
+    background: #dc2626;
+    border-color: #fca5a5;
+    box-shadow: 0 0 14px rgba(239, 68, 68, 0.65);
+  }
+  .special-btns { display: flex; flex-direction: column; gap: 10px; }
+  .wave-box {
+    background: #090f18;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .wave-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+  }
+  .level-pill {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-weight: 700;
+  }
+  .lvl-hi { background: rgba(34, 197, 94, 0.18); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.45); }
+  .lvl-lo { background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.45); }
+  canvas#waveCanvas {
+    width: 100%;
+    height: 118px;
+    background: #060a10;
+    border-radius: 6px;
+    border: 1px solid #1d2a3d;
+    display: block;
+  }
+  .sim-status {
+    font-size: 12px;
+    color: var(--muted);
+    background: #0f1724;
+    border-left: 3px solid var(--accent);
+    padding: 6px 10px;
+    border-radius: 4px;
+    min-height: 38px;
+  }
+
+  /* Circuit Comparison Visual */
+  .circuit-card { margin-top: 16px; }
+  .circuit-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    padding: 14px 16px;
+  }
+  @media (max-width: 820px) { .circuit-grid { grid-template-columns: 1fr; } }
+  .circuit-item {
+    background: #0d1522;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .circuit-item h4 {
+    font-size: 12.8px;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .circuit-item p { font-size: 11.8px; color: var(--muted); margin-top: 6px; }
+
+  /* Right Inspector */
+  .inspector { display: flex; flex-direction: column; gap: 14px; }
+  .inspector-body { padding: 16px; }
+  .comp-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+    flex-wrap: wrap;
+  }
+  .comp-title h2 { font-size: 17.5px; font-weight: 700; }
+  .pol-tag {
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .pol-hi { background: rgba(34,197,94,0.16); color: #4ade80; border: 1px solid rgba(34,197,94,0.4); }
+  .pol-lo { background: rgba(239,68,68,0.16); color: #f87171; border: 1px solid rgba(239,68,68,0.4); }
+  .pol-hw { background: rgba(245,158,11,0.16); color: #fbbf24; border: 1px solid rgba(245,158,11,0.4); }
+  .pol-io { background: rgba(56,189,248,0.16); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.4); }
+
+  .comp-desc { font-size: 13.5px; color: #cbd5e1; margin-bottom: 12px; }
+  .section-lbl {
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    color: var(--muted);
+    margin: 12px 0 6px;
+    font-weight: 700;
+  }
+  table.pin-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    margin-bottom: 10px;
+  }
+  table.pin-table th, table.pin-table td {
+    text-align: left;
+    padding: 6px 8px;
+    border-bottom: 1px solid #223045;
+  }
+  table.pin-table th { color: var(--muted); background: #0f1623; font-weight: 600; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    background: #0d1522;
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: #93c5fd;
+  }
+  pre {
+    background: #0a1019;
+    border: 1px solid #223045;
+    border-radius: 8px;
+    padding: 10px 12px;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11.8px;
+    line-height: 1.5;
+    color: #dbeafe;
+  }
+  .warn-box {
+    margin-top: 10px;
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    border-left: 3px solid var(--amber);
+    border-radius: 8px;
+    padding: 9px 11px;
+    font-size: 12.5px;
+    color: #fde68a;
+  }
+  .warn-box strong { color: #fcd34d; }
+
+  .cmp-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 14px 16px;
+  }
+  .cmp-item {
+    background: #0f1724;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 12.2px;
+  }
+  .cmp-item h4 { font-size: 13px; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>
+      Nexys 4 DDR (Rev. C) 真机实拍对照交互图解
+      <span class="badge">已按官方手册 Fig.1 / Fig.16 校对</span>
+    </h1>
+    <div class="subtitle">黄色圆标数字 1~24 与官方《用户手册》第 2 页 Figure 1 实拍图标号完全一一对应！</div>
+  </div>
+  <div class="filters" id="filterBar">
+    <button class="filter-btn active" data-filter="all">全部总览</button>
+    <button class="filter-btn" data-filter="buttons">重点：7 个按键</button>
+    <button class="filter-btn" data-filter="power">供电与下载 (JP1-3)</button>
+    <button class="filter-btn" data-filter="display">LED 与数码管</button>
+    <button class="filter-btn" data-filter="switches">16 位拨码开关</button>
+    <button class="filter-btn" data-filter="periph">芯片与外设</button>
+  </div>
+</header>
+
+<!-- 7-Step Interactive Guided Tour -->
+<div class="tour-bar">
+  <div class="tour-card">
+    <div class="tour-info">
+      <div class="tour-step-tag">
+        <span id="tourStepLabel">分步讲解 · 第 1 / 7 步</span>
+        <div class="tour-dots" id="tourDots"></div>
+      </div>
+      <div class="tour-title" id="tourTitle"></div>
+      <div class="tour-text" id="tourText"></div>
+    </div>
+    <div class="tour-actions">
+      <button class="tour-btn" id="tourPrev">← 上一步</button>
+      <button class="tour-btn primary" id="tourNext">下一步 →</button>
+    </div>
+  </div>
+</div>
+
+<div class="main">
+  <!-- Left: Real-Board-Accurate PCB SVG + Interactive Sandbox + Schematics -->
+  <div>
+    <div class="card">
+      <div class="card-head">
+        <span>开发板真机俯视图（标号 1~24 对应手册 Fig.1 · 底边 16 个拨码开关朝向自己）</span>
+        <span class="hint">点击任意元件查看详情 · 直接点 SW0~15 拨动开关</span>
+      </div>
+      <div class="board-wrap">
+        <svg id="board" viewBox="0 0 940 580" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="pcbGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#17613d"/>
+              <stop offset="50%" stop-color="#124e31"/>
+              <stop offset="100%" stop-color="#0d3d26"/>
+            </linearGradient>
+            <linearGradient id="metalGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#d8e1eb"/>
+              <stop offset="50%" stop-color="#9aa8ba"/>
+              <stop offset="100%" stop-color="#6c7b8f"/>
+            </linearGradient>
+            <linearGradient id="chipGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#2b313a"/>
+              <stop offset="100%" stop-color="#14181f"/>
+            </linearGradient>
+            <filter id="glowGreen" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur"/>
+              <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+            <filter id="glowRed" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur"/>
+              <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+          </defs>
+
+          <!-- PCB Main Body -->
+          <rect x="24" y="24" width="892" height="532" rx="16" fill="url(#pcbGrad)" stroke="#2d8a5c" stroke-width="3"/>
+          <!-- Mounting holes -->
+          <g fill="#0b1018" stroke="#d4af37" stroke-width="3">
+            <circle cx="46" cy="46" r="8"/>
+            <circle cx="894" cy="46" r="8"/>
+            <circle cx="46" cy="534" r="8"/>
+            <circle cx="894" cy="534" r="8"/>
+          </g>
+          <!-- Silkscreen brand matching real PCB -->
+          <rect x="330" y="106" width="160" height="32" rx="4" fill="#0b3a24" stroke="#86efac" stroke-width="1.2" opacity="0.9"/>
+          <text x="410" y="124" fill="#ecfdf5" font-size="13" font-weight="800" text-anchor="middle" letter-spacing="1">NEXYS 4 DDR</text>
+          <text x="688" y="196" fill="#d1fae5" font-size="12" font-weight="800" letter-spacing="1.2" opacity="0.9">DIGILENT</text>
+          <text x="155" y="294" fill="#d1fae5" font-size="12" font-weight="800" opacity="0.85">XILINX</text>
+          <text x="148" y="314" fill="#a7f3d0" font-size="8.5" opacity="0.75">ANALOG DEVICES</text>
+
+          <!-- ==================== TOP EDGE (LEFT → RIGHT: 24, 23, 22, 21, 20, 18, 17) ==================== -->
+          <!-- (24) Power Jack J13 + (23) Power Switch SW16 + LD22 Green Power LED -->
+          <g class="hotspot" data-id="power_sw" data-cat="power buttons">
+            <rect class="spot-ring" x="62" y="10" width="114" height="84" rx="8"/>
+            <!-- 24: J13 barrel jack -->
+            <rect x="70" y="14" width="42" height="52" rx="4" fill="#1e242c" stroke="#64748b" stroke-width="1.5"/>
+            <circle cx="91" cy="36" r="10" fill="#0d1117" stroke="#64748b"/>
+            <text x="91" y="78" fill="#e2e8f0" font-size="9" text-anchor="middle" font-weight="700">J13 5V</text>
+            <circle class="callout-badge" cx="72" cy="18" r="9"/><text class="callout-num" x="72" y="18">24</text>
+            <!-- 23: SW16 vertical slide switch -->
+            <rect x="122" y="16" width="28" height="46" rx="4" fill="#18202c" stroke="#94a3b8" stroke-width="1.5"/>
+            <rect x="126" y="20" width="20" height="18" rx="2" fill="#e2e8f0"/>
+            <text x="160" y="27" fill="#fef08a" font-size="7.5" font-weight="700">ON</text>
+            <text x="160" y="57" fill="#94a3b8" font-size="7.5">OFF</text>
+            <text x="142" y="74" fill="#fef08a" font-size="9" text-anchor="middle" font-weight="700">POWER</text>
+            <!-- LD22 Green Power Good LED -->
+            <circle cx="158" cy="84" r="4.5" fill="#22c55e" filter="url(#glowGreen)"/>
+            <text x="148" y="87" fill="#86efac" font-size="8" text-anchor="end">LD22</text>
+            <circle class="callout-badge" cx="136" cy="15" r="9"/><text class="callout-num" x="136" y="15">23</text>
+          </g>
+
+          <!-- (22) PIC24 J9 + (21) USB Host A (J5) + BUSY LED (LD18) -->
+          <g class="hotspot" data-id="usb_host" data-cat="power periph">
+            <rect class="spot-ring" x="180" y="10" width="118" height="106" rx="8"/>
+            <!-- 22: PIC24 header -->
+            <rect x="186" y="34" width="18" height="54" rx="2" fill="#16212e" stroke="#64748b"/>
+            <text x="195" y="100" fill="#94a3b8" font-size="7.5" text-anchor="middle">J9</text>
+            <circle class="callout-badge" cx="195" cy="24" r="8.5"/><text class="callout-num" x="195" y="24">22</text>
+            <!-- 21: USB Host J5 -->
+            <rect x="214" y="14" width="74" height="52" rx="4" fill="url(#metalGrad)" stroke="#475569" stroke-width="1.5"/>
+            <rect x="224" y="22" width="54" height="14" rx="2" fill="#0f172a"/>
+            <text x="251" y="79" fill="#e2e8f0" font-size="9.5" text-anchor="middle" font-weight="700">USB HOST (J5)</text>
+            <circle cx="251" cy="95" r="4" fill="#f59e0b"/>
+            <text x="251" y="108" fill="#fde68a" font-size="8" text-anchor="middle">BUSY (LD18)</text>
+            <circle class="callout-badge" cx="251" cy="15" r="9"/><text class="callout-num" x="251" y="15">21</text>
+          </g>
+
+          <!-- (20) Ethernet RJ45 (J3) -->
+          <g class="hotspot" data-id="eth" data-cat="periph">
+            <rect class="spot-ring" x="328" y="10" width="116" height="84" rx="8"/>
+            <rect x="338" y="14" width="96" height="56" rx="4" fill="url(#metalGrad)" stroke="#475569" stroke-width="1.5"/>
+            <rect x="352" y="22" width="68" height="30" rx="2" fill="#1e293b"/>
+            <text x="386" y="84" fill="#e2e8f0" font-size="9.5" text-anchor="middle" font-weight="700">ETHERNET (J3)</text>
+            <circle class="callout-badge" cx="386" cy="15" r="9"/><text class="callout-num" x="386" y="15">20</text>
+          </g>
+
+          <!-- (18) VGA Connector (J2) -->
+          <g class="hotspot" data-id="vga" data-cat="periph">
+            <rect class="spot-ring" x="498" y="10" width="146" height="76" rx="8"/>
+            <rect x="506" y="14" width="130" height="46" rx="5" fill="#1d4ed8" stroke="#93c5fd" stroke-width="1.8"/>
+            <rect x="524" y="22" width="94" height="26" rx="4" fill="#1e3a8a" stroke="#60a5fa"/>
+            <circle cx="515" cy="36" r="4" fill="#cbd5e1"/>
+            <circle cx="627" cy="36" r="4" fill="#cbd5e1"/>
+            <text x="571" y="39" fill="#dbeafe" font-size="11" text-anchor="middle" font-weight="800">VGA (J2)</text>
+            <text x="571" y="75" fill="#bfdbfe" font-size="9" text-anchor="middle" font-weight="600">12-bit RGB444 + HS/VS</text>
+            <circle class="callout-badge" cx="571" cy="15" r="9"/><text class="callout-num" x="571" y="15">18</text>
+          </g>
+
+          <!-- (17) Mono Audio Out 3.5mm (J7) -->
+          <g class="hotspot" data-id="audio" data-cat="periph">
+            <rect class="spot-ring" x="666" y="10" width="92" height="72" rx="8"/>
+            <rect x="678" y="14" width="68" height="42" rx="4" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5"/>
+            <circle cx="712" cy="24" r="7" fill="#0f172a" stroke="#cbd5e1" stroke-width="2"/>
+            <text x="712" y="69" fill="#e2e8f0" font-size="9" text-anchor="middle" font-weight="700">MONO AUDIO</text>
+            <circle class="callout-badge" cx="712" cy="15" r="9"/><text class="callout-num" x="712" y="15">17</text>
+          </g>
+
+          <!-- ==================== LEFT EDGE (TOP → BOTTOM: 1, 2, 3, 4-JD, 5-MIC, 6-TP, 4-JC) ==================== -->
+          <!-- (1) JP3 Power Select + J12 Battery -->
+          <g class="hotspot" data-id="jp3" data-cat="power">
+            <rect class="spot-ring" x="28" y="96" width="84" height="58" rx="7"/>
+            <rect x="34" y="102" width="70" height="44" rx="4" fill="#16212e" stroke="#d4af37" stroke-width="1.5"/>
+            <rect x="40" y="109" width="16" height="10" rx="2" fill="#38bdf8"/>
+            <circle cx="66" cy="114" r="2.5" fill="#d4af37"/>
+            <circle cx="78" cy="114" r="2.5" fill="#d4af37"/>
+            <circle cx="94" cy="114" r="3" fill="#f59e0b"/>
+            <text x="69" y="138" fill="#fde68a" font-size="8.5" text-anchor="middle" font-weight="700">JP3 + J12(BAT)</text>
+            <circle class="callout-badge" cx="30" cy="104" r="9"/><text class="callout-num" x="30" y="104">1</text>
+          </g>
+
+          <!-- (2) Shared UART / JTAG Micro-USB Port (J6) on LEFT EDGE! -->
+          <g class="hotspot" data-id="usb_jtag" data-cat="power periph">
+            <rect class="spot-ring" x="12" y="160" width="112" height="62" rx="8"/>
+            <rect x="16" y="168" width="46" height="44" rx="4" fill="url(#metalGrad)" stroke="#475569" stroke-width="1.5"/>
+            <rect x="20" y="178" width="14" height="24" rx="2" fill="#334155"/>
+            <text x="90" y="184" fill="#e0f2fe" font-size="9.5" text-anchor="middle" font-weight="800">PROG/UART</text>
+            <text x="90" y="197" fill="#93c5fd" font-size="8" text-anchor="middle">Micro-USB (J6)</text>
+            <text x="90" y="210" fill="#fde68a" font-size="7.5" text-anchor="middle">TX(LD20) RX(LD19)</text>
+            <circle class="callout-badge" cx="22" cy="166" r="9"/><text class="callout-num" x="22" y="166">2</text>
+          </g>
+
+          <!-- (3) JP2 External Config Jumper (SD / USB) + MicroSD (Underside J1) -->
+          <g class="hotspot" data-id="jp2_sd" data-cat="power periph">
+            <rect class="spot-ring" x="24" y="226" width="122" height="48" rx="7"/>
+            <rect x="30" y="232" width="52" height="36" rx="4" fill="#273244" stroke="#94a3b8" stroke-dasharray="3 2"/>
+            <text x="56" y="248" fill="#cbd5e1" font-size="8" text-anchor="middle" font-weight="700">MicroSD</text>
+            <text x="56" y="260" fill="#94a3b8" font-size="7.2" text-anchor="middle">(背面 J1)</text>
+            <rect x="90" y="232" width="48" height="36" rx="4" fill="#16212e" stroke="#d4af37" stroke-width="1.4"/>
+            <text x="114" y="248" fill="#fde68a" font-size="8.5" text-anchor="middle" font-weight="700">JP2</text>
+            <text x="114" y="260" fill="#cbd5e1" font-size="7.5" text-anchor="middle">SD/USB</text>
+            <circle class="callout-badge" cx="30" cy="232" r="9"/><text class="callout-num" x="30" y="232">3</text>
+          </g>
+
+          <!-- (4-L) Left Pmods: JD (middle-left) & JC (lower-left) + (5) MIC + (6) Power Test Points -->
+          <g class="hotspot" data-id="pmods_l" data-cat="periph">
+            <rect class="spot-ring" x="14" y="280" width="176" height="170" rx="8"/>
+            <!-- JD -->
+            <rect x="20" y="288" width="56" height="66" rx="4" fill="#18202c" stroke="#94a3b8" stroke-width="1.5"/>
+            <text x="48" y="325" fill="#f8fafc" font-size="12" text-anchor="middle" font-weight="800">JD</text>
+            <circle class="callout-badge" cx="24" cy="292" r="9"/><text class="callout-num" x="24" y="292">4</text>
+            <!-- 5: PDM Microphone -->
+            <rect x="90" y="326" width="54" height="30" rx="4" fill="#1e293b" stroke="#a78bfa" stroke-width="1.3"/>
+            <circle cx="104" cy="341" r="4" fill="#cbd5e1"/>
+            <text x="125" y="344" fill="#ddd6fe" font-size="8.5" text-anchor="middle" font-weight="700">MIC</text>
+            <circle class="callout-badge" cx="92" cy="326" r="8.5"/><text class="callout-num" x="92" y="326">5</text>
+            <!-- 6: Power test points -->
+            <rect x="150" y="326" width="34" height="46" rx="4" fill="#10251c" stroke="#64748b" stroke-dasharray="2 2"/>
+            <text x="167" y="344" fill="#94a3b8" font-size="7" text-anchor="middle">3V3</text>
+            <text x="167" y="355" fill="#94a3b8" font-size="7" text-anchor="middle">1V0</text>
+            <text x="167" y="366" fill="#94a3b8" font-size="7" text-anchor="middle">1V8</text>
+            <circle class="callout-badge" cx="152" cy="370" r="8.5"/><text class="callout-num" x="152" y="370">6</text>
+            <!-- JC -->
+            <rect x="20" y="374" width="56" height="66" rx="4" fill="#18202c" stroke="#94a3b8" stroke-width="1.5"/>
+            <text x="48" y="411" fill="#f8fafc" font-size="12" text-anchor="middle" font-weight="800">JC</text>
+          </g>
+
+          <!-- ==================== UPPER-RIGHT: JP1 (16), DONE (19), CPU_RESET (14) & PROG (13) SIDE-BY-SIDE! ==================== -->
+          <!-- (16) JP1 Programming Mode Jumper (QSPI / JTAG / USB-SD) -->
+          <g class="hotspot" data-id="jp1" data-cat="power">
+            <rect class="spot-ring" x="676" y="88" width="98" height="58" rx="7"/>
+            <rect x="684" y="94" width="82" height="46" rx="4" fill="#16212e" stroke="#d4af37" stroke-width="1.5"/>
+            <rect x="692" y="102" width="16" height="10" rx="2" fill="#22c55e"/>
+            <circle cx="722" cy="107" r="2.5" fill="#d4af37"/>
+            <circle cx="744" cy="107" r="2.5" fill="#d4af37"/>
+            <text x="725" y="126" fill="#fde68a" font-size="9" text-anchor="middle" font-weight="700">JP1 MODE</text>
+            <text x="725" y="136" fill="#cbd5e1" font-size="7.2" text-anchor="middle">QSPI / JTAG / SD</text>
+            <circle class="callout-badge" cx="768" cy="96" r="9"/><text class="callout-num" x="768" y="96">16</text>
+          </g>
+
+          <!-- (19) DONE LED + (14) CPU_RESET (Left Red) + (13) PROG (Right Red) — TRUE PHYSICAL ADJACENCY! -->
+          <!-- Visual alert frame showing they are right next to each other -->
+          <rect x="520" y="104" width="234" height="72" rx="10" fill="rgba(239,68,68,0.08)" stroke="#f87171" stroke-width="1.2" stroke-dasharray="4 3"/>
+          <text x="646" y="116" fill="#fca5a5" font-size="8.2" text-anchor="middle" font-weight="700">⚠️ 真机上两颗红键紧挨在右上方：左=CPU_RESET，右=PROG！</text>
+
+          <!-- (19) DONE LED -->
+          <g>
+            <circle id="doneLed" cx="538" cy="144" r="6" fill="#22c55e" filter="url(#glowGreen)"/>
+            <text x="538" y="162" fill="#86efac" font-size="8" text-anchor="middle" font-weight="700">DONE</text>
+            <circle class="callout-badge" cx="530" cy="122" r="8.5"/><text class="callout-num" x="530" y="122">19</text>
+          </g>
+
+          <!-- (14) CPU_RESET (Left Red Button) -->
+          <g class="hotspot" data-id="btn_reset" data-cat="buttons">
+            <rect class="spot-ring" x="560" y="120" width="84" height="54" rx="8"/>
+            <rect x="568" y="124" width="68" height="36" rx="6" fill="#3b161b" stroke="#f87171" stroke-width="1.8"/>
+            <circle id="svgResetBtn" cx="602" cy="142" r="12" fill="#ef4444" stroke="#fecaca" stroke-width="2"/>
+            <text x="602" y="145" fill="#fff" font-size="6.8" text-anchor="middle" font-weight="800">RST</text>
+            <text x="602" y="171" fill="#fecaca" font-size="8.5" text-anchor="middle" font-weight="700">CPU_RESET(C12)</text>
+            <circle class="callout-badge" cx="566" cy="126" r="8.5"/><text class="callout-num" x="566" y="126">14</text>
+          </g>
+
+          <!-- (13) PROG (Right Red Button) -->
+          <g class="hotspot" data-id="btn_prog" data-cat="buttons power">
+            <rect class="spot-ring" x="656" y="120" width="88" height="54" rx="8"/>
+            <rect x="666" y="124" width="68" height="36" rx="6" fill="#3b161b" stroke="#f59e0b" stroke-width="1.8"/>
+            <circle id="svgProgBtn" cx="700" cy="142" r="12" fill="#dc2626" stroke="#fde68a" stroke-width="2"/>
+            <text x="700" y="145" fill="#fff" font-size="7" text-anchor="middle" font-weight="800">PROG</text>
+            <text x="700" y="171" fill="#fde68a" font-size="8.5" text-anchor="middle" font-weight="700">PROG(清零重载)</text>
+            <circle class="callout-badge" cx="734" cy="126" r="8.5"/><text class="callout-num" x="734" y="126">13</text>
+          </g>
+
+          <!-- ==================== RIGHT EDGE (TOP → BOTTOM: 15-JXADC, 4-JA, 4-JB, 12-TEMP) ==================== -->
+          <!-- (15) JXADC on TOP-RIGHT EDGE! -->
+          <g class="hotspot" data-id="jxadc" data-cat="periph">
+            <rect class="spot-ring" x="850" y="92" width="72" height="82" rx="8"/>
+            <rect x="860" y="98" width="56" height="68" rx="4" fill="#1e1b4b" stroke="#a78bfa" stroke-width="1.6"/>
+            <text x="888" y="128" fill="#ddd6fe" font-size="10" text-anchor="middle" font-weight="800">JXADC</text>
+            <text x="888" y="144" fill="#c4b5fd" font-size="8" text-anchor="middle">模拟ADC</text>
+            <circle class="callout-badge" cx="912" cy="100" r="9"/><text class="callout-num" x="912" y="100">15</text>
+          </g>
+
+          <!-- (4-R) Right Pmods: JA (middle-right) & JB (lower-right) + (12) TEMP SENSOR -->
+          <g class="hotspot" data-id="pmods_r" data-cat="periph">
+            <rect class="spot-ring" x="850" y="196" width="72" height="244" rx="8"/>
+            <rect x="860" y="204" width="56" height="68" rx="4" fill="#18202c" stroke="#94a3b8" stroke-width="1.5"/>
+            <text x="888" y="242" fill="#f8fafc" font-size="12" text-anchor="middle" font-weight="800">JA</text>
+            <circle class="callout-badge" cx="912" cy="208" r="9"/><text class="callout-num" x="912" y="208">4</text>
+
+            <rect x="860" y="300" width="56" height="68" rx="4" fill="#18202c" stroke="#94a3b8" stroke-width="1.5"/>
+            <text x="888" y="338" fill="#f8fafc" font-size="12" text-anchor="middle" font-weight="800">JB</text>
+
+            <rect x="858" y="394" width="54" height="36" rx="4" fill="#17202b" stroke="#38bdf8" stroke-width="1.2"/>
+            <text x="885" y="410" fill="#bae6fd" font-size="7.5" text-anchor="middle" font-weight="700">TEMP</text>
+            <text x="885" y="422" fill="#94a3b8" font-size="7" text-anchor="middle">传感器</text>
+            <circle class="callout-badge" cx="910" cy="396" r="8.5"/><text class="callout-num" x="910" y="396">12</text>
+          </g>
+
+          <!-- ==================== CENTER: ARTIX-7 FPGA + DDR2 BELOW IT + 100MHz CLK ==================== -->
+          <g class="hotspot" data-id="fpga" data-cat="periph">
+            <rect class="spot-ring" x="352" y="156" width="144" height="134" rx="10"/>
+            <rect x="360" y="164" width="128" height="118" rx="7" fill="url(#chipGrad)" stroke="#64748b" stroke-width="2"/>
+            <rect x="370" y="174" width="108" height="98" rx="4" fill="#11161d" stroke="#334155"/>
+            <text x="424" y="204" fill="#f8fafc" font-size="12" text-anchor="middle" font-weight="800">XILINX</text>
+            <text x="424" y="224" fill="#38bdf8" font-size="14" text-anchor="middle" font-weight="800">ARTIX-7</text>
+            <text x="424" y="242" fill="#94a3b8" font-size="10" text-anchor="middle">XC7A100T</text>
+            <text x="424" y="258" fill="#64748b" font-size="8.5" text-anchor="middle">CSG324-1</text>
+          </g>
+
+          <!-- 100MHz Clock Oscillator -->
+          <g class="hotspot" data-id="clk100" data-cat="periph">
+            <rect class="spot-ring" x="256" y="182" width="84" height="54" rx="8"/>
+            <rect x="264" y="190" width="68" height="38" rx="5" fill="#cbd5e1" stroke="#64748b" stroke-width="1.5"/>
+            <text x="298" y="207" fill="#0f172a" font-size="9.5" text-anchor="middle" font-weight="800">100 MHz</text>
+            <text x="298" y="221" fill="#334155" font-size="8.5" text-anchor="middle" font-weight="700">晶振 E3</text>
+          </g>
+
+          <!-- 128MiB DDR2 directly BELOW Artix-7! -->
+          <g class="hotspot" data-id="ddr2" data-cat="periph">
+            <rect class="spot-ring" x="372" y="294" width="106" height="72" rx="8"/>
+            <rect x="380" y="302" width="90" height="56" rx="5" fill="#1e242c" stroke="#64748b" stroke-width="1.5"/>
+            <text x="425" y="326" fill="#e2e8f0" font-size="10" text-anchor="middle" font-weight="700">128MiB DDR2</text>
+            <text x="425" y="341" fill="#94a3b8" font-size="8" text-anchor="middle">IC16 · 16-bit</text>
+            <text x="425" y="352" fill="#64748b" font-size="7.2" text-anchor="middle">(Artix-7 正下方)</text>
+          </g>
+
+          <!-- RGB LEDs: LD17 (LEFT) & LD16 (RIGHT) — Real Board Order! -->
+          <g class="hotspot" data-id="rgb_led" data-cat="display">
+            <rect class="spot-ring" x="514" y="304" width="108" height="58" rx="8"/>
+            <rect x="522" y="310" width="92" height="46" rx="6" fill="#13221c" stroke="#475569" stroke-width="1.3"/>
+            <circle id="rgb17" cx="548" cy="328" r="8.5" fill="#a78bfa" filter="url(#glowGreen)"/>
+            <circle id="rgb16" cx="588" cy="328" r="8.5" fill="#38bdf8" filter="url(#glowGreen)"/>
+            <text x="548" y="349" fill="#e2e8f0" font-size="8.5" text-anchor="middle" font-weight="700">LD17(左)</text>
+            <text x="588" y="349" fill="#e2e8f0" font-size="8.5" text-anchor="middle" font-weight="700">LD16(右)</text>
+          </g>
+
+          <!-- ==================== RIGHT-LOWER: (11) 5 USER PUSHBUTTONS + (10) J10 JTAG ==================== -->
+          <g class="hotspot" data-id="btn_dpad" data-cat="buttons">
+            <rect class="spot-ring" x="650" y="210" width="184" height="148" rx="12"/>
+            <!-- BTNU -->
+            <g transform="translate(724, 224)">
+              <rect width="30" height="30" rx="5" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.5"/>
+              <circle id="svgBtnU" cx="15" cy="15" r="8.5" fill="#475569"/>
+              <text x="15" y="-4" fill="#e0f2fe" font-size="8.5" text-anchor="middle" font-weight="700">BTNU(M18)</text>
+            </g>
+            <!-- BTNL -->
+            <g transform="translate(676, 268)">
+              <rect width="30" height="30" rx="5" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.5"/>
+              <circle id="svgBtnL" cx="15" cy="15" r="8.5" fill="#475569"/>
+              <text x="15" y="42" fill="#e0f2fe" font-size="8" text-anchor="middle" font-weight="700">BTNL(P17)</text>
+            </g>
+            <!-- BTNC -->
+            <g transform="translate(724, 268)">
+              <rect width="30" height="30" rx="5" fill="#1e293b" stroke="#38bdf8" stroke-width="1.8"/>
+              <circle id="svgBtnC" cx="15" cy="15" r="8.5" fill="#38bdf8"/>
+              <text x="15" y="18" fill="#0b1018" font-size="7.5" text-anchor="middle" font-weight="800">C</text>
+            </g>
+            <!-- BTNR -->
+            <g transform="translate(772, 268)">
+              <rect width="30" height="30" rx="5" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.5"/>
+              <circle id="svgBtnR" cx="15" cy="15" r="8.5" fill="#475569"/>
+              <text x="15" y="42" fill="#e0f2fe" font-size="8" text-anchor="middle" font-weight="700">BTNR(M17)</text>
+            </g>
+            <!-- BTND -->
+            <g transform="translate(724, 312)">
+              <rect width="30" height="30" rx="5" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.5"/>
+              <circle id="svgBtnD" cx="15" cy="15" r="8.5" fill="#475569"/>
+              <text x="15" y="42" fill="#e0f2fe" font-size="8.5" text-anchor="middle" font-weight="700">BTND(P18)</text>
+            </g>
+            <circle class="callout-badge" cx="818" cy="224" r="9"/><text class="callout-num" x="818" y="224">11</text>
+          </g>
+
+          <!-- (10) External 6-pin JTAG Header (J10) below BTND -->
+          <g class="hotspot" data-id="ext_jtag" data-cat="power">
+            <rect class="spot-ring" x="676" y="382" width="134" height="44" rx="6"/>
+            <rect x="684" y="388" width="118" height="32" rx="4" fill="#16212e" stroke="#64748b" stroke-width="1.3"/>
+            <text x="743" y="402" fill="#cbd5e1" font-size="8.5" text-anchor="middle" font-weight="700">J10 外部 JTAG (6-pin)</text>
+            <text x="743" y="414" fill="#94a3b8" font-size="7" text-anchor="middle">TMS TDI TDO TCK GND 3V3</text>
+            <circle class="callout-badge" cx="806" cy="390" r="9"/><text class="callout-num" x="806" y="390">10</text>
+          </g>
+
+          <!-- ==================== LOWER: (9) 8-DIGIT 7-SEG + (7) 16 LEDs + (8) 16 SWITCHES ==================== -->
+          <g class="hotspot" data-id="seg7" data-cat="display">
+            <rect class="spot-ring" x="150" y="368" width="446" height="68" rx="8"/>
+            <rect x="158" y="374" width="430" height="54" rx="6" fill="#090d12" stroke="#475569" stroke-width="2"/>
+            <line x1="373" y1="374" x2="373" y2="428" stroke="#334155" stroke-width="2"/>
+            <text id="segDisplayText" x="373" y="411" fill="#ef4444" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="33" font-weight="800" text-anchor="middle" letter-spacing="12" filter="url(#glowRed)">00000000</text>
+            <circle class="callout-badge" cx="164" cy="378" r="9"/><text class="callout-num" x="164" y="378">9</text>
+          </g>
+
+          <!-- (7) 16 User LEDs -->
+          <g class="hotspot" data-id="leds" data-cat="display" id="svgLedsGroup">
+            <rect class="spot-ring" x="96" y="440" width="746" height="36" rx="6"/>
+            <text x="64" y="462" fill="#86efac" font-size="10" font-weight="700">LD15</text>
+            <text x="858" y="462" fill="#86efac" font-size="10" font-weight="700">LD0</text>
+            <circle class="callout-badge" cx="46" cy="456" r="9"/><text class="callout-num" x="46" y="456">7</text>
+          </g>
+
+          <!-- (8) 16 Slide Switches -->
+          <g class="hotspot" data-id="switches" data-cat="switches" id="svgSwitchesGroup">
+            <rect class="spot-ring" x="96" y="478" width="746" height="64" rx="8"/>
+            <text x="62" y="514" fill="#fde68a" font-size="10" font-weight="700">SW15</text>
+            <text x="858" y="514" fill="#fde68a" font-size="10" font-weight="700">SW0</text>
+            <circle class="callout-badge" cx="46" cy="508" r="9"/><text class="callout-num" x="46" y="508">8</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Interactive Sandbox -->
+    <div class="card sandbox">
+      <div class="card-head">
+        <span>按键电平 & 机械抖动实时模拟器（动手按一按！）</span>
+        <span class="hint">按住按钮观察高/低有效电平、消抖波形与两颗并排红键（CPU_RESET / PROG）的区别</span>
+      </div>
+      <div class="sandbox-body">
+        <div class="btn-pad">
+          <h4><span>物理按键区</span><span>点击或长按测试</span></h4>
+          <div class="sim-controls">
+            <div class="dpad-grid">
+              <div></div>
+              <button class="sim-btn" data-sim="BTNU">BTNU<span>M18 · 高有效</span></button>
+              <div></div>
+              <button class="sim-btn" data-sim="BTNL">BTNL<span>P17 · 高有效</span></button>
+              <button class="sim-btn" data-sim="BTNC">BTNC<span>N17 · 高有效</span></button>
+              <button class="sim-btn" data-sim="BTNR">BTNR<span>M17 · 高有效</span></button>
+              <div></div>
+              <button class="sim-btn" data-sim="BTND">BTND<span>P18 · 高有效</span></button>
+              <div></div>
+            </div>
+            <div class="special-btns">
+              <button class="sim-btn red" data-sim="CPU_RESET">左红键 CPU_RESET<span>C12 · 低有效 (清寄存器)</span></button>
+              <button class="sim-btn red" data-sim="PROG">右红键 PROG<span>PROGRAM_B (清空FPGA!)</span></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="wave-box">
+          <div class="wave-header">
+            <span id="waveTitle" style="font-weight:700; color:#e2e8f0;">当前观测：BTNC (N17)</span>
+            <span id="waveLevel" class="level-pill lvl-lo">松开：0 (0V)</span>
+          </div>
+          <canvas id="waveCanvas" width="420" height="118"></canvas>
+          <div class="sim-status" id="simStatus">
+            提示：点按十字键可给数码管低 4 位计数 +1/-1；点按 <b>CPU_RESET</b> 清零计数；点按 <b>PROG</b> 清空整个 FPGA 配置（DONE 绿灯熄灭）！也可以直接点击上方 PCB 的 16 个拨码开关。
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Hardware Schematic Comparison (Verified against Manual Page 18 Fig. 16) -->
+    <div class="card circuit-card">
+      <div class="card-head">
+        <span>官方原理图 Fig.16 精简对比：3 类按键的真实板载电路</span>
+        <span class="hint">理解了硬件上拉/下拉，就永远不会写反极性</span>
+      </div>
+      <div class="circuit-grid">
+        <div class="circuit-item">
+          <h4><span>① 十字方向键 × 5</span><span class="pol-tag pol-hi">高有效</span></h4>
+          <svg viewBox="0 0 240 105" width="100%" height="105">
+            <text x="12" y="18" fill="#4ade80" font-size="11" font-weight="700">3.3V</text>
+            <line x1="24" y1="24" x2="24" y2="42" stroke="#4ade80" stroke-width="2"/>
+            <circle cx="24" cy="44" r="3" fill="#e2e8f0"/>
+            <line x1="24" y1="44" x2="40" y2="54" stroke="#38bdf8" stroke-width="2.2"/>
+            <circle cx="24" cy="62" r="3" fill="#e2e8f0"/>
+            <text x="48" y="48" fill="#93c5fd" font-size="9.5">按下导通</text>
+            <line x1="24" y1="62" x2="128" y2="62" stroke="#e2e8f0" stroke-width="2"/>
+            <rect x="62" y="55" width="32" height="14" rx="2" fill="#1e293b" stroke="#94a3b8"/>
+            <text x="78" y="65" fill="#cbd5e1" font-size="8.5" text-anchor="middle">串阻</text>
+            <line x1="112" y1="62" x2="112" y2="88" stroke="#94a3b8" stroke-width="1.8"/>
+            <rect x="105" y="70" width="14" height="14" rx="2" fill="#1e293b" stroke="#94a3b8"/>
+            <line x1="102" y1="88" x2="122" y2="88" stroke="#94a3b8" stroke-width="2"/>
+            <text x="112" y="100" fill="#94a3b8" font-size="9" text-anchor="middle">GND (下拉)</text>
+            <rect x="128" y="42" width="102" height="40" rx="6" fill="#162133" stroke="#38bdf8" stroke-width="1.6"/>
+            <text x="179" y="59" fill="#e0f2fe" font-size="10" text-anchor="middle" font-weight="700">FPGA 用户IO</text>
+            <text x="179" y="74" fill="#4ade80" font-size="9" text-anchor="middle">松开=0 · 按下=1</text>
+          </svg>
+          <p>经限流串联电阻 + 板载<b>下拉电阻</b>接 GND，松开为 0，按下接通 3.3V 为 1。</p>
+        </div>
+
+        <div class="circuit-item">
+          <h4><span>② 左红键 CPU_RESET</span><span class="pol-tag pol-lo">低有效</span></h4>
+          <svg viewBox="0 0 240 105" width="100%" height="105">
+            <text x="112" y="14" fill="#4ade80" font-size="10" text-anchor="middle" font-weight="700">3.3V (上拉)</text>
+            <line x1="112" y1="18" x2="112" y2="62" stroke="#4ade80" stroke-width="1.8"/>
+            <rect x="105" y="26" width="14" height="16" rx="2" fill="#1e293b" stroke="#94a3b8"/>
+            <line x1="24" y1="62" x2="128" y2="62" stroke="#e2e8f0" stroke-width="2"/>
+            <circle cx="24" cy="62" r="3" fill="#e2e8f0"/>
+            <line x1="24" y1="62" x2="40" y2="74" stroke="#f87171" stroke-width="2.2"/>
+            <circle cx="24" cy="82" r="3" fill="#e2e8f0"/>
+            <line x1="14" y1="88" x2="34" y2="88" stroke="#94a3b8" stroke-width="2"/>
+            <text x="24" y="100" fill="#94a3b8" font-size="9" text-anchor="middle">GND</text>
+            <text x="45" y="78" fill="#fca5a5" font-size="9.5">按下接地</text>
+            <rect x="128" y="42" width="102" height="40" rx="6" fill="#2a161b" stroke="#ef4444" stroke-width="1.6"/>
+            <text x="179" y="59" fill="#fee2e2" font-size="10" text-anchor="middle" font-weight="700">FPGA Pin C12</text>
+            <text x="179" y="74" fill="#f87171" font-size="9" text-anchor="middle">松开=1 · 按下=0</text>
+          </svg>
+          <p>板载<b>上拉电阻</b>默认拉高为 1，按下直接接地为 0，Verilog 写 <code>if (!rst_n)</code>。</p>
+        </div>
+
+        <div class="circuit-item">
+          <h4><span>③ 右红键 PROG</span><span class="pol-tag pol-hw">硬件配置脚</span></h4>
+          <svg viewBox="0 0 240 105" width="100%" height="105">
+            <text x="24" y="28" fill="#fbbf24" font-size="10" font-weight="700">PROG键</text>
+            <circle cx="34" cy="52" r="11" fill="#dc2626" stroke="#fca5a5" stroke-width="1.8"/>
+            <line x1="45" y1="52" x2="112" y2="52" stroke="#fbbf24" stroke-width="2.2" stroke-dasharray="4 2"/>
+            <polygon points="112,47 122,52 112,57" fill="#fbbf24"/>
+            <text x="80" y="44" fill="#fde68a" font-size="9" text-anchor="middle">拉低</text>
+            <rect x="124" y="24" width="106" height="58" rx="6" fill="#292012" stroke="#f59e0b" stroke-width="1.6"/>
+            <text x="177" y="43" fill="#fef3c7" font-size="10" text-anchor="middle" font-weight="700">专用 PROGRAM_B</text>
+            <text x="177" y="58" fill="#fca5a5" font-size="8.8" text-anchor="middle">清空全部 SRAM 配置</text>
+            <text x="177" y="72" fill="#94a3b8" font-size="8.5" text-anchor="middle">不进用户逻辑</text>
+          </svg>
+          <p>就在 CPU_RESET 紧右边！直接连到芯片配置控制器，按下即<b>擦除整个 FPGA 电路</b>。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: Inspector & Key Comparisons -->
+  <div class="inspector">
+    <div class="card">
+      <div class="card-head">
+        <span>元件详情与 Verilog / XDC 速查</span>
+        <span class="hint" id="inspCategory">按键详解</span>
+      </div>
+      <div class="inspector-body" id="inspectorContent"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span>⚠️ 真机右上方紧挨着的两颗红键：千万别按反！</span>
+      </div>
+      <div class="cmp-grid">
+        <div class="cmp-item">
+          <h4><span class="dot" style="background:#ef4444"></span>左红键：CPU_RESET (#14)</h4>
+          <p style="color:#cbd5e1; margin-bottom:6px;">靠近 <code>DONE</code> 绿灯一侧，接普通引脚 <code>C12</code>，<b>低有效</b>。</p>
+          <ul style="padding-left:16px; color:#94a3b8; display:grid; gap:3px;">
+            <li>只复位你 Verilog 里接了 <code>rst_n</code> 的寄存器/状态机</li>
+            <li><b>不会</b>清空已烧录的电路，<code>DONE</code> 绿灯保持常亮</li>
+            <li>日常调试复位逻辑按左边这颗！</li>
+          </ul>
+        </div>
+        <div class="cmp-item">
+          <h4><span class="dot" style="background:#f59e0b"></span>右红键：PROG (#13)</h4>
+          <p style="color:#cbd5e1; margin-bottom:6px;">靠近右侧 <code>JXADC</code> 一侧，硬连线 <code>PROGRAM_B</code>。</p>
+          <ul style="padding-left:16px; color:#94a3b8; display:grid; gap:3px;">
+            <li>按下瞬间<b>擦除整个 FPGA SRAM</b>，<code>DONE</code> 灯熄灭</li>
+            <li>松开后按右上方 <code>JP1</code> 跳线重新加载 Flash / SD / U 盘</li>
+            <li>刚烧进 SRAM 的程序按它就蒸发，别误触！</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const COMPONENTS = {
+  fpga: {
+    name: "核心芯片：Xilinx Artix-7 XC7A100T",
+    cat: "核心芯片与外设",
+    polarity: "FPGA 主芯片 (CSG324-1)",
+    polClass: "pol-io",
+    desc: "位于开发板正中央（IC9），15,850 Slices / 4,860 Kb BRAM / 240 DSP Slices / 6 个 CMT 时钟管理块。正下方紧贴着 128MiB DDR2 芯片（IC16）。",
+    pins: [
+      ["器件型号", "xc7a100tcsg324-1", "Vivado / openXC7", "构建脚本必须一致"],
+      ["系统时钟", "E3 (100 MHz)", "LVCMOS33", "Bank 35 MRCC 全局时钟引脚"]
+    ],
+    codeTitle: "Vivado 器件设置",
+    code: `set_part xc7a100tcsg324-1`,
+    warn: "<strong>基础认知：</strong>FPGA 把 Verilog 综合为芯片内部并行运行的硬件电路；烧录进 SRAM 的配置断电即失，需重新下载或固化到 QSPI Flash。"
+  },
+  btn_dpad: {
+    name: "标号 #11：5 个用户方向按键（十字键）",
+    cat: "按键详解",
+    polarity: "高有效 Active-High（按下=1，松开=0）",
+    polClass: "pol-hi",
+    desc: "位于板子右下方（DIGILENT 标志下方、JA/JB 左侧），板面丝印直接印出了每个按键的 FPGA 引脚号。硬件经限流串联电阻 + 下拉电阻接 GND：松开为 0，按下接通 3.3V 为 1。",
+    pins: [
+      ["BTNU（上）", "M18", "LVCMOS33", "按下=1, 松开=0"],
+      ["BTND（下）", "P18", "LVCMOS33", "按下=1, 松开=0"],
+      ["BTNL（左）", "P17", "LVCMOS33", "按下=1, 松开=0"],
+      ["BTNR（右）", "M17", "LVCMOS33", "按下=1, 松开=0"],
+      ["BTNC（中）", "N17", "LVCMOS33", "按下=1, 松开=0"]
+    ],
+    codeTitle: "Verilog 写法要点（打两拍同步 + 消抖）",
+    code: `// 1. 异步按键先打两拍防亚稳态
+reg [1:0] btn_sync;
+always @(posedge clk) btn_sync <= {btn_sync[0], btnc};
+// 2. 消抖（约 10~20ms）后再做上升沿检测，严禁直接把按键当 posedge 时钟！`,
+    warn: "<strong>新手必踩坑：</strong>机械按键按下/松开瞬间有 5~15ms 抖动毛刺；在 NOVA-16 里，十字键用于切场景（BTNC）、调速（BTNU/D）与场景交互（BTNL/R）。"
+  },
+  btn_reset: {
+    name: "标号 #14：左红键 CPU_RESET",
+    cat: "按键详解",
+    polarity: "低有效 Active-Low（按下=0，松开=1）",
+    polClass: "pol-lo",
+    desc: "位于板子右上方（DONE 绿灯右侧、PROG 红键紧左边），丝印标注 CPU RESET (C12)。硬件自带上拉电阻接 3.3V：平时输出 1，按下接地输出 0。它连在普通 IO 引脚上，只复位你的 Verilog 内部逻辑。",
+    pins: [
+      ["CPU_RESETN", "C12", "LVCMOS33", "松开=1, 按下=0（低有效！）"]
+    ],
+    codeTitle: "XDC 与 Verilog 写法（注意低电平有效！）",
+    code: `# XDC
+set_property -dict { PACKAGE_PIN C12 IOSTANDARD LVCMOS33 } [get_ports { rst_n }];
+
+// Verilog
+always @(posedge clk) begin
+    if (!rst_n) cnt <= 32'd0;
+    else        cnt <= cnt + 1'b1;
+end`,
+    warn: "<strong>真机防误按提示：</strong>它和 PROG 红键<strong>并排紧挨在右上方</strong>！记住<strong>左边是 CPU_RESET（只复位逻辑，安全）</strong>，右边才是 PROG（会清空整个 FPGA）。"
+  },
+  btn_prog: {
+    name: "标号 #13：右红键 PROG",
+    cat: "按键详解 · 硬件配置",
+    polarity: "专用脚 PROGRAM_B（低有效，不可在 Verilog 里读）",
+    polClass: "pol-hw",
+    desc: "位于右上方、紧挨 CPU_RESET 的右侧（靠近 JXADC 和 JP1 跳线）。硬连线到 Artix-7 的配置清零脚 PROGRAM_B，按下会立即清空 FPGA SRAM 并按 JP1 重新加载。",
+    pins: [
+      ["PROG", "专用 PROGRAM_B", "硬连线", "按下立刻擦除 SRAM，DONE(LD21) 灭"]
+    ],
+    codeTitle: "松开 PROG 后的重载去向（由右上方 JP1 决定）",
+    code: `- JP1 = QSPI   : 从板载 16MB Flash 加载（通常是出厂 Demo）
+- JP1 = USB/SD : 配合左侧 JP2 从 MicroSD 或 U 盘加载 .bit
+- JP1 = JTAG   : 保持空板，等待电脑通过左侧 Micro-USB 重新下载`,
+    warn: "<strong>千万别误按！</strong>刚用 Mac <code>openFPGALoader</code> 烧进 SRAM 的程序（如 NOVA-16），一按这颗右红键就会立刻清空，必须重新烧录。"
+  },
+  power_sw: {
+    name: "标号 #24/#23：电源座 J13 & 电源总开关 SW16",
+    cat: "供电与下载",
+    polarity: "物理供电通断 + 绿色 LD22 指示灯",
+    polClass: "pol-hw",
+    desc: "位于板子最左上角：#24 是 5V 圆口电源座（J13），#23 是竖向拨动的 POWER 总开关（SW16，向上拨 ON、向下拨 OFF）。开关下方有一颗绿色 Power-Good 指示灯 LD22（手册 Fig.2 确认由 ADP2118 驱动，正常供电亮绿灯）。",
+    pins: [
+      ["J13 (#24)", "5V 电源座", "4.5V~5.5V ≥1A", "中心正极，需把 JP3 插到 WALL"],
+      ["SW16 (#23)", "POWER 拨钮", "ON↑ / OFF↓", "控制全板 3.3V / 1.8V / 1.0V 电源轨"],
+      ["LD22", "Power On LED", "绿色指示灯", "所有稳压电源轨就绪后常亮"]
+    ],
+    codeTitle: "上电自检（对照真机左上角）",
+    code: `1. 检查左边缘上方的 JP3 (#1) 跳线帽插在 USB 档
+2. 用带数据线的 Micro-USB 插左侧 J6 (#2)
+3. 把左上角 POWER (#23) 向上拨到 ON -> 绿色 LD22 亮起`,
+    warn: "<strong>硬件保护提醒：</strong>手册第 4 页明确警告：板上 R287 保险丝与 D16 稳压管均为一次性不可恢复保护，外接电源严禁超过 <b>5.5V</b>！"
+  },
+  jp3: {
+    name: "标号 #1：JP3 供电选择跳线 & J12 电池接口",
+    cat: "供电与下载",
+    polarity: "USB / WALL / BATTERY",
+    polClass: "pol-hw",
+    desc: "位于左边缘最上方、J13 电源座正下方。用跳线帽选择供电来源：日常接电脑插 USB；用外接 5V 适配器插 WALL；接电池时正极接 JP3 中间针、负极接正下方的单针 J12。",
+    pins: [
+      ["JP3 = USB", "左两针短接", "5V USB", "最常用，一根 Micro-USB 搞定供电+下载"],
+      ["JP3 = WALL", "右两针短接", "5V 圆口", "从 J13 外接 5V 电源适配器供电"],
+      ["JP3 + J12", "电池模式", "3.6~5.5V", "正极接 JP3 中心针，负极接 J12"]
+    ],
+    codeTitle: "排查技巧",
+    code: `插着 USB 线、POWER 拨到 ON 但绿色 LD22 不亮？
+-> 先看左边缘最上方 JP3 跳线帽是不是插在 WALL 档或松脱了！`,
+    warn: "<strong>注意丝印：</strong>实机丝印上标在 JP3 下方的 <code>J12</code> 是电池负极单针，圆口电源座编号其实是 <code>J13</code>（手册第 3 页正文有一处印刷笔误写反了，以 Fig.2 原理图与 PCB 丝印为准）。"
+  },
+  usb_jtag: {
+    name: "标号 #2：共享 Micro-USB 接口 J6 (PROG / UART)",
+    cat: "供电与下载",
+    polarity: "位于左边缘偏上！FT2232HQ 双通道桥接",
+    polClass: "pol-io",
+    desc: "注意它在真机左边缘（JP3 正下方），不是在顶边！由 FTDI FT2232HQ 同时提供 5V 供电、USB-JTAG 烧录通道和独立 USB-UART 串口（旁边有 TX LD20 / RX LD19 闪烁指示灯）。",
+    pins: [
+      ["UART_TXD_IN", "C4", "LVCMOS33", "PC 发 → FPGA 收（FPGA 侧为 RX）"],
+      ["UART_RXD_OUT", "D4", "LVCMOS33", "FPGA 发 → PC 收（FPGA 侧为 TX）"],
+      ["CTS / RTS", "D3 / E5", "LVCMOS33", "可选硬件流控"]
+    ],
+    codeTitle: "Mac 烧录命令（JTAG 走的就是左侧这个口）",
+    code: `openFPGALoader -b nexys_a7_100 build/top.bit`,
+    warn: "<strong>线材注意：</strong>务必使用带数据线的 Micro-USB 线；NOVA-16 的串口遥测数据也是通过这同一根线回传给 Mac 浏览器的。"
+  },
+  jp2_sd: {
+    name: "标号 #3：JP2 存储介质跳线 & 背面 MicroSD 卡槽 (J1)",
+    cat: "供电与下载",
+    polarity: "位于左边缘 Micro-USB 正下方！",
+    polClass: "pol-io",
+    desc: "真机上 MicroSD 卡槽（J1）在左边缘背面、JP2 跳线紧挨在正面。当右上方 JP1 设为 USB/SD 时，由左侧这个 JP2 选择从 MicroSD 卡（SD）还是顶边 USB Host U 盘（USB）自动加载 .bit。",
+    pins: [
+      ["JP2", "SD / USB", "跳线帽", "仅在 JP1=USB/SD 时生效"],
+      ["SD_DAT[3:0] / SCK / CMD", "D2,F1,E1,C2 / B1 / C1", "LVCMOS33", "同时可做用户数据读写"]
+    ],
+    codeTitle: "脱机自动启动步骤（手册 3.3 节）",
+    code: `1. FAT32 格式化 MicroSD 卡或 U 盘，根目录只放一个 .bit 文件
+2. 右上方 JP1 插到 USB/SD，左侧 JP2 选 SD 或 USB
+3. 重新上电或按右红键 PROG，等待顶边 BUSY (LD18) 熄灭、DONE 亮起`,
+    warn: "<strong>提示：</strong><code>BUSY (LD18)</code> 慢闪表示正在等待插入 SD/U 盘，快闪表示读取或配置文件出错。"
+  },
+  jp1: {
+    name: "标号 #16：JP1 启动模式跳线 (MODE)",
+    cat: "供电与下载",
+    polarity: "位于右上方（Audio 下方、PROG 右上方）",
+    polClass: "pol-hw",
+    desc: "真机上位于右上角！决定上电或按下 PROG 按钮后 FPGA 从哪里自动引导比特流。无论 JP1 插在哪一档，PC 随时可以通过左侧 JTAG 口覆盖烧录到 SRAM。",
+    pins: [
+      ["QSPI", "最左/上档", "板载 16MB Flash", "上电自动加载 Flash 中的程序"],
+      ["JTAG", "中间档", "等待 PC 下载", "上电空板待命，不自动跑旧程序"],
+      ["USB / SD", "最右/下档", "配合左侧 JP2", "从 MicroSD 或 U 盘自动加载 .bit"]
+    ],
+    codeTitle: "日常实验推荐设置",
+    code: `平时做课程设计：JP1 插 QSPI 或 JTAG 均可（openFPGALoader 随时可覆写 SRAM）；
+若不希望每次开机自动跑出厂 Demo，直接把 JP1 插到中间 JTAG 档即可。`,
+    warn: "<strong>位置纠偏：</strong>注意 <code>JP1</code> 在板子<strong>右上方</strong>，而 <code>JP2</code> 在板子<strong>左边缘</strong>、<code>JP3</code> 在<strong>左上边缘</strong>，三个跳线分布在不同位置！"
+  },
+  usb_host: {
+    name: "标号 #21/#22：顶边偏左 USB Host (J5) & PIC24 接口 (J9)",
+    cat: "供电与下载",
+    polarity: "顶边偏左（紧挨 POWER 开关右侧）",
+    polClass: "pol-io",
+    desc: "#21 是标准 USB Type-A 母口（J5），由板载 PIC24 单片机驱动：既可插 U 盘脱机加载 .bit，也可插 USB 键盘/鼠标（自动转成 PS/2 协议送给 FPGA 的 F4/B2 引脚）。下方有黄色 BUSY (LD18) 指示灯；左侧 #22 (J9) 为出厂烧录 PIC24 用，平时不用碰。",
+    pins: [
+      ["PS2_CLK / DATA", "F4 / B2", "LVCMOS33", "需在 FPGA 侧开启内部上拉"],
+      ["LD18 (BUSY)", "状态灯", "PIC24 指示", "读 U 盘/SD 或接收 HID 报文时闪烁"]
+    ],
+    codeTitle: "提示",
+    code: `仅支持 Boot HID 协议的单键盘或单鼠标（不支持接 USB Hub）。`,
+    warn: "<strong>注意：</strong>这个 USB-A 口是 Host 口（接外设/U盘），<strong>不能</strong>用来连电脑烧录！连电脑请插左边缘的 Micro-USB (#2)。"
+  },
+  eth: {
+    name: "标号 #20：10/100M 以太网口 (J3)",
+    cat: "核心芯片与外设",
+    polarity: "位于顶边正中（USB Host 与 VGA 之间）",
+    polClass: "pol-io",
+    desc: "SMSC LAN8720A PHY 芯片，采用精简 RMII 接口，两侧配有 LINK/ACT (LD24) 和 100/10 (LD23) 状态指示灯。",
+    pins: [
+      ["ETH_TXD[1:0] / TXEN", "A8, A10 / B9", "LVCMOS33", "发送数据与使能"],
+      ["ETH_RXD[1:0] / CRSDV", "D10, C11 / D9", "LVCMOS33", "接收数据与载波检测"],
+      ["ETH_REFCLK / RSTN", "D5 / B3", "LVCMOS33", "50MHz 参考时钟 / 低有效复位"]
+    ],
+    codeTitle: "RMII 时钟要点",
+    code: `// PHY 需 50MHz 时钟，通常通过 MMCM / Clocking Wizard 由 100MHz 分频生成`,
+    warn: "<strong>提示：</strong>网口在真机顶边正中，位于 USB Host 右侧、VGA 左侧。"
+  },
+  vga: {
+    name: "标号 #18：12 位 VGA 接口 (J2)",
+    cat: "核心芯片与外设",
+    polarity: "位于顶边偏右（网口与音频口之间）",
+    polClass: "pol-io",
+    desc: "电阻分压网络实现 R/G/B 各 4 位（4096 色）模拟输出 + 行/场同步信号，连显示器可做字符终端、示波器或小游戏。",
+    pins: [
+      ["VGA_R[3:0]", "A4, C5, B4, A3", "LVCMOS33", "510Ω / 1kΩ / 2kΩ / 4kΩ 权重电阻"],
+      ["VGA_G[3:0]", "A6, B6, A5, C6", "LVCMOS33", "绿色 4-bit"],
+      ["VGA_B[3:0]", "D8, D7, C7, B7", "LVCMOS33", "蓝色 4-bit"],
+      ["VGA_HS / VS", "B11 / B12", "LVCMOS33", "行同步 / 场同步"]
+    ],
+    codeTitle: "640x480@60Hz 参数（手册第 16 页 Fig.14）",
+    code: `像素时钟: 25 MHz (100MHz 四分频即可)
+行周期: 800 clk (显示640 / 前肩16 / 同步96 / 后肩48)
+场周期: 521 行  (显示480 / 前肩10 / 同步2  / 后肩29)`,
+    warn: "<strong>提示：</strong>板面丝印在 VGA 口左侧直接印出了 A3/B4/C5/A4 等引脚号，接现代 HDMI 显示器需用带供电的 VGA 转 HDMI 线。"
+  },
+  audio: {
+    name: "标号 #17：3.5mm 单声道 PWM 音频输出 (J7)",
+    cat: "核心芯片与外设",
+    polarity: "位于顶边最右上角！开漏输出驱动",
+    polClass: "pol-io",
+    desc: "真机上在顶边最右端！带四阶 Sallen-Key 低通滤波器，直接插耳机或有源音箱就能放音乐或蜂鸣音。",
+    pins: [
+      ["AUD_PWM", "A11", "LVCMOS33", "手册 1.1 节特别注明需开漏驱动 (0 或 Z)"],
+      ["AUD_SD", "D12", "LVCMOS33", "功放使能，拉高为 1 才发声！"]
+    ],
+    codeTitle: "Nexys 4 DDR 推荐开漏写法（手册 1.1 节）",
+    code: `assign aud_sd  = 1'b1;
+assign aud_pwm = pwm_out ? 1'bz : 1'b0; // 高阻由板上上拉，低电平拉地`,
+    warn: "<strong>手册细节：</strong>Nexys 4 DDR 相比初代 Nexys 4，官方 1.1 节特意强调 <code>AUD_PWM</code> 应采用<strong>开漏（0 / 1'bz）</strong>驱动，且别忘了把 <code>AUD_SD (D12)</code> 拉高为 1！"
+  },
+  pmods_l: {
+    name: "标号 #4(左)/#5/#6：左侧 Pmod JD/JC、麦克风与电源测试点",
+    cat: "核心芯片与外设",
+    polarity: "真机左边缘：上 JD、下 JC",
+    polClass: "pol-io",
+    desc: "左边缘中下方是标准 12-pin Pmod 排母 JD（上）和 JC（下）。JD 旁是 #5 PDM 数字麦克风（J5/H5/F5）；中间三组孔是 #6 电源电压测试点（3.3V / 1.0V / 1.8V，可用于万用表或示波器测量）。",
+    pins: [
+      ["JD[1..4, 7..10]", "H4, H1, G1, G3 / H2, G4, G2, F3", "LVCMOS33", "左中数字 Pmod"],
+      ["JC[1..4, 7..10]", "K1, F6, J2, G6 / E7, J3, J4, E6", "LVCMOS33", "左下数字 Pmod"],
+      ["MIC (#5)", "J5(CLK), H5(DATA), F5(LR)", "LVCMOS33", "PDM 全向麦克风"]
+    ],
+    codeTitle: "Pmod 12-pin 标准引脚",
+    code: `上排: 1, 2, 3, 4 (IO), 5 (GND), 6 (3.3V)
+下排: 7, 8, 9, 10 (IO), 11 (GND), 12 (3.3V)`,
+    warn: "<strong>位置纠偏：</strong>真机左侧是 <b>JD（上）和 JC（下）</b>，不是 JA/JB！所有数字 Pmod 耐压均为 3.3V，禁止接 5V。"
+  },
+  jxadc: {
+    name: "标号 #15：模拟输入 Pmod JXADC",
+    cat: "核心芯片与外设",
+    polarity: "位于右边缘最上方！（JP1 右侧）",
+    polClass: "pol-io",
+    desc: "真机上位于右边缘最顶端！4 组差分模拟输入直连 Artix-7 片上 12 位 1 MSPS XADC 模数转换器，也可配置成普通数字 IO。",
+    pins: [
+      ["AD3 (P/N)", "A13 / A14", "0~1V 模拟", "Pmod 脚 1 / 7"],
+      ["AD10 (P/N)", "A15 / A16", "0~1V 模拟", "Pmod 脚 2 / 8"],
+      ["AD2 (P/N)", "B16 / B17", "0~1V 模拟", "Pmod 脚 3 / 9"],
+      ["AD11 (P/N)", "B18 / A18", "0~1V 模拟", "Pmod 脚 4 / 10"]
+    ],
+    codeTitle: "安全量程",
+    code: `// 模拟差分电压满量程仅 0 ~ 1.0V，接外部传感器前务必先做电阻分压！`,
+    warn: "<strong>位置纠偏：</strong><code>JXADC</code> 在真机<strong>右边缘最上方</strong>，紧贴 <code>JP1</code> 和 <code>PROG</code> 右侧。"
+  },
+  pmods_r: {
+    name: "标号 #4(右)/#12：右侧 Pmod JA/JB & 温度传感器",
+    cat: "核心芯片与外设",
+    polarity: "真机右边缘：上 JXADC、中 JA、下 JB",
+    polClass: "pol-io",
+    desc: "右边缘从上到下依次是 JXADC (#15)、JA (#4)、JB (#4)，最下方边缘处是 #12 ADT7420 温度传感器（I2C 接口，C14/C15）。",
+    pins: [
+      ["JA[1..4, 7..10]", "C17, D18, E18, G17 / D17, E17, F18, G18", "LVCMOS33", "右中数字 Pmod"],
+      ["JB[1..4, 7..10]", "D14, F16, G16, H14 / E16, F13, G13, H16", "LVCMOS33", "右下数字 Pmod"],
+      ["TEMP (#12)", "C14(SCL), C15(SDA), D13(INT)", "LVCMOS33", "ADT7420 I2C 温度传感器"]
+    ],
+    codeTitle: "提示",
+    code: `// 需要外接 OLED / 矩阵键盘 / 逻辑分析仪时，JA/JB 就在十字键旁边，接线最顺手。`,
+    warn: "<strong>位置纠偏：</strong>真机右侧为 <b>JA（上）、JB（下）</b>，最右下边角是温度传感器 <code>TEMP SENSOR</code>。"
+  },
+  ext_jtag: {
+    name: "标号 #10：可选外部 6-pin JTAG 接口 (J10)",
+    cat: "供电与下载",
+    polarity: "位于 BTND 正下方、LD0~LD3 正上方",
+    polClass: "pol-io",
+    desc: "用于外接独立 JTAG 下载器（如 Digilent JTAG-HS2 / Xilinx Platform Cable）。平时用左侧 Micro-USB (#2) 板载 JTAG 即可，无需接此口。",
+    pins: [
+      ["J10 (6-pin)", "TMS / TDI / TDO / TCK / GND / 3V3", "JTAG 链", "默认留空"]
+    ],
+    codeTitle: "使用说明",
+    code: `日常通过左侧 Micro-USB (#2) 烧录，J10 保持空置即可。`,
+    warn: "<strong>提示：</strong>不要把普通杜邦线误插到 <code>J10</code> 当用户 IO 用，它是 JTAG 配置链引脚。"
+  },
+  clk100: {
+    name: "100 MHz 板载有源晶振",
+    cat: "核心芯片与外设",
+    polarity: "周期 10 ns (Pin E3)",
+    polClass: "pol-io",
+    desc: "为全板时序逻辑提供 100 MHz 主时钟，连接至 Artix-7 Bank 35 的 MRCC 全局时钟引脚 E3。",
+    pins: [
+      ["CLK100MHZ", "E3", "LVCMOS33", "Bank 35 MRCC 时钟输入"]
+    ],
+    codeTitle: "XDC 时钟约束",
+    code: `set_property -dict { PACKAGE_PIN E3 IOSTANDARD LVCMOS33 } [get_ports { CLK }];
+create_clock -add -name sys_clk_pin -period 10.00 -waveform {0 5} [get_ports { CLK }];`,
+    warn: "<strong>仿真技巧：</strong>把 100MHz 分频上限写成 <code>parameter</code>，在 testbench 里覆写成小值即可秒级完成仿真。"
+  },
+  ddr2: {
+    name: "128MiB DDR2 SDRAM (IC16)",
+    cat: "核心芯片与外设",
+    polarity: "位于 Artix-7 正下方、数码管正上方",
+    polClass: "pol-io",
+    desc: "Micron MT47H64M16HR-25:H，16 位宽、1.8V Bank 供电（这也是为何同 Bank 的 SW8/SW9 是 LVCMOS18！）。",
+    pins: [
+      ["容量与位宽", "128 MiB (1 Gbit)", "16-bit", "最高 650 Mbps 推荐频率"],
+      ["供电 Bank", "1.8V HR Bank", "片内 50Ω ODT", "需 Vivado MIG IP 驱动"]
+    ],
+    codeTitle: "课程设计建议",
+    code: `// 几 KB~几百 KB 缓存直接用 Artix-7 片上 4.8Mb BRAM 更简单，无需 MIG IP。`,
+    warn: "<strong>位置纠偏：</strong>实机上 DDR2 芯片就在 Artix-7 主芯片<strong>正下方</strong>、8 位数码管正上方。"
+  },
+  rgb_led: {
+    name: "2 颗三色 RGB LED（左 LD17 · 右 LD16）",
+    cat: "LED 与数码管",
+    polarity: "高有效（经 NPN 三极管驱动 5V，建议 PWM ≤ 50%）",
+    polClass: "pol-hi",
+    desc: "位于 DDR2 右侧、5 个十字方向键左侧、数码管右半边上方！注意真机顺序是左边 LD17、右边 LD16（与 NOVA-16 光球折返的左右提示灯严格一致）。",
+    pins: [
+      ["LD17（左）R/G/B", "N16 / R11 / G14", "LVCMOS33", "高有效，5V 经三极管驱动"],
+      ["LD16（右）R/G/B", "N15 / M16 / R12", "LVCMOS33", "高有效，5V 经三极管驱动"]
+    ],
+    codeTitle: "官方手册 10.2 节建议",
+    code: `// 官方明确建议任何通道 PWM 占空比不要超过 50%，否则极其刺眼！
+// NOVA-16 的 panel.v 正是把最大占空比限制在了 15/32 (46.9%)。`,
+    warn: "<strong>真机左右顺序：</strong>面对板子时，<strong>左边是 <code>LD17</code>，右边是 <code>LD16</code></strong>（和底部 <code>LD15..LD0</code> 从左到右递减的规律一致）！"
+  },
+  seg7: {
+    name: "标号 #9：8 位共阳极七段数码管",
+    cat: "LED 与数码管",
+    polarity: "AN[7:0] 和 CA..DP 全部低有效（0 亮）",
+    polClass: "pol-lo",
+    desc: "两片 4 位共阳极数码管拼接而成（AN7 最左，AN0 最右）。手册 Fig.16/18 显示 AN 通过 PNP 三极管接 3.3V，因此位选和段选都是低电平有效。",
+    pins: [
+      ["CA..CG, DP", "T10, R10, K16, K13, P15, T11, L18, H15", "LVCMOS33", "0=亮段, 1=灭"],
+      ["AN[0..3]", "J17, J18, T9, J14", "LVCMOS33", "0=选中该位, 1=关闭"],
+      ["AN[4..7]", "P14, T14, K2, U13", "LVCMOS33", "0=选中该位, 1=关闭"]
+    ],
+    codeTitle: "刷新频率（手册第 20 页 Fig.19）",
+    code: `// 官方建议整屏刷新周期 1ms ~ 16ms（60Hz ~ 1kHz），低于 45Hz 肉眼可见闪烁。
+// 切位时建议插入几微秒消隐窗口，避免相邻位鬼影（如 NOVA-16 做了 5.12us 消隐）。`,
+    warn: "<strong>双低有效提醒：</strong><code>AN</code> 和 <code>CA..DP</code> 全为 0 有效，写译码表记得取反。"
+  },
+  leds: {
+    name: "标号 #7：16 颗绿色用户 LED (LD15..LD0)",
+    cat: "LED 与数码管",
+    polarity: "高有效（输出 1 亮，0 灭）",
+    polClass: "pol-hi",
+    desc: "沿底边从左到右排列 LD15 → LD0，经 330Ω 限流电阻直连 FPGA 引脚，且板面丝印直接印有每个引脚编号！",
+    pins: [
+      ["LED[0..3]", "H17, K15, J13, N14", "LVCMOS33", "1=亮, 0=灭"],
+      ["LED[4..7]", "R18, V17, U17, U16", "LVCMOS33", "1=亮, 0=灭"],
+      ["LED[8..11]", "V16, T15, U14, T16", "LVCMOS33", "1=亮, 0=灭"],
+      ["LED[12..15]", "V15, V14, V12, V11", "LVCMOS33", "1=亮, 0=灭"]
+    ],
+    codeTitle: "最简验证",
+    code: `assign LED = SW; // 拨上哪个开关，正上方绿灯就亮`,
+    warn: "<strong>细节：</strong>板面丝印上排括号里印的是 LED 引脚，下排括号里印的是 SW 引脚，看真机丝印就能快速核对。"
+  },
+  switches: {
+    name: "标号 #8：16 个拨码开关 SW[15:0]",
+    cat: "开关与 I/O",
+    polarity: "高有效（拨上=1，拨下=0；SW8/9 为 1.8V！）",
+    polClass: "pol-hi",
+    desc: "底边一排 16 个滑动拨码开关（左 SW15 → 右 SW0）。手册第 18 页原理图 Fig.16 明确标出：SW8(T8) 和 SW9(U8) 接 1.8V，其余 14 个接 3.3V！",
+    pins: [
+      ["SW[0..7]", "J15,L16,M13,R15,R17,T18,U18,R13", "LVCMOS33", "3.3V Bank"],
+      ["SW[8..9]", "T8, U8", "LVCMOS18 ⚠️", "1.8V Bank（与 DDR2 同 Bank！）"],
+      ["SW[10..15]", "R16,T13,H6,U12,U11,V10", "LVCMOS33", "3.3V Bank"]
+    ],
+    codeTitle: "XDC 正确写法（SW8/SW9 必须是 LVCMOS18）",
+    code: `set_property -dict { PACKAGE_PIN T8 IOSTANDARD LVCMOS18 } [get_ports { SW[8] }];
+set_property -dict { PACKAGE_PIN U8 IOSTANDARD LVCMOS18 } [get_ports { SW[9] }];`,
+    warn: "<strong>全板最大坑：</strong>手册 Fig.16 原理图清楚画着 <code>SW8/SW9</code> 接 1.8V，XDC 若误写 <code>LVCMOS33</code>，Vivado 综合/生成比特流会直接报错。"
+  }
+};
+
+// 7-Step Guided Walkthrough (Updated to 100% real-board locations!)
+const TOUR_STEPS = [
+  {
+    id: "fpga",
+    highlight: ["fpga", "clk100", "ddr2"],
+    title: "① 认识核心：正中 Artix-7 + 下方 DDR2 + 100MHz 晶振",
+    text: "已按官方手册第 2 页实拍图校对！正中央是 XC7A100T 主芯片，正下方紧挨着 128MiB DDR2 芯片（IC16），左侧是 100MHz 晶振（E3）。黄色数字 1~24 与手册 Fig.1 完全一致。"
+  },
+  {
+    id: "power_sw",
+    highlight: ["power_sw", "jp3", "usb_jtag", "jp1", "jp2_sd"],
+    title: "② 真机供电与下载：左上角 POWER(#23)、左边缘 Micro-USB(#2)、右上角 JP1(#16)",
+    text: "注意真实方位：左上角是电源座 J13(#24) 和竖向 POWER 开关(#23，通电亮绿灯 LD22)；左边缘从上到下依次是 JP3(#1)、Micro-USB 烧录口(#2)、背面 MicroSD 与 JP2(#3)；启动模式跳线 JP1(#16) 则在右上角！"
+  },
+  {
+    id: "btn_dpad",
+    highlight: ["btn_dpad"],
+    title: "③ 5 个十字方向键(#11)：右下角、高有效（按下=1）",
+    text: "位于板子右下方（JA/JB 左侧），板面直接印着引脚号：BTNU(M18)、BTND(P18)、BTNL(P17)、BTNR(M17)、BTNC(N17)。硬件自带下拉电阻，松开=0、按下=1。可在下方模拟器直接按压看抖动波形！"
+  },
+  {
+    id: "btn_reset",
+    highlight: ["btn_reset"],
+    title: "④ 左红键 CPU_RESET(#14)：位于右上方、低有效（按下=0）",
+    text: "注意真机位置：CPU_RESET 和 PROG 两颗红按钮并排紧挨在板子右上方（DONE 绿灯右侧）！左边这颗 CPU_RESET 接普通引脚 C12，上拉低有效（按下=0），只复位你的 Verilog 内部逻辑，不清空已烧程序。"
+  },
+  {
+    id: "btn_prog",
+    highlight: ["btn_prog"],
+    title: "⑤ 右红键 PROG(#13)：紧挨 CPU_RESET 右侧，按了清空整个 FPGA！",
+    text: "右边这颗红键硬连线到芯片专用脚 PROGRAM_B，Verilog 读不到它。按下去会立刻擦除 FPGA SRAM（旁边 DONE 绿灯熄灭）并按右上角 JP1 重新加载。平时调试切记别把这两颗红键按反！"
+  },
+  {
+    id: "switches",
+    highlight: ["switches"],
+    title: "⑥ 16 个拨码开关(#8)：SW8(T8) 与 SW9(U8) 在原理图里是 1.8V！",
+    text: "底边从左到右为 SW15~SW0（拨上=1，拨下=0）。官方原理图 Fig.16 明确标出橙框高亮的 SW8 和 SW9 接 1.8V（LVCMOS18），其余 14 个接 3.3V（LVCMOS33）。试试直接点板上的开关拨动它们！"
+  },
+  {
+    id: "seg7",
+    highlight: ["seg7", "leds", "rgb_led"],
+    title: "⑦ 显示三件套：8 位共阳极数码管(#9)、16 颗绿 LED(#7)、左 LD17/右 LD16 RGB 灯",
+    text: "真机上两颗 RGB 灯在 DDR2 右侧，左边是 LD17、右边是 LD16（官方建议 PWM ≤ 50%）；8 位数码管位选 AN 和段选 CA~DP 全是低有效（0 亮）；16 颗绿 LED 与下方开关一一对齐，丝印直接标有引脚号。"
+  }
+];
+
+let tourIdx = 0;
+const dotsWrap = document.getElementById("tourDots");
+TOUR_STEPS.forEach((_, idx) => {
+  const d = document.createElement("div");
+  d.className = "tour-dot";
+  d.title = `跳到第 ${idx + 1} 步`;
+  d.addEventListener("click", () => goTour(idx));
+  dotsWrap.appendChild(d);
+});
+
+function goTour(idx) {
+  tourIdx = Math.max(0, Math.min(TOUR_STEPS.length - 1, idx));
+  const step = TOUR_STEPS[tourIdx];
+  document.getElementById("tourStepLabel").textContent = `分步讲解 · 第 ${tourIdx + 1} / ${TOUR_STEPS.length} 步`;
+  document.getElementById("tourTitle").textContent = step.title;
+  document.getElementById("tourText").textContent = step.text;
+  document.getElementById("tourPrev").disabled = (tourIdx === 0);
+  const nextBtn = document.getElementById("tourNext");
+  if (tourIdx === TOUR_STEPS.length - 1) {
+    nextBtn.textContent = "回到第 1 步 ↺";
+  } else {
+    const nextShort = TOUR_STEPS[tourIdx + 1].title.split("：")[0];
+    nextBtn.textContent = `下一步 (${nextShort}) →`;
+  }
+  document.querySelectorAll(".tour-dot").forEach((d, i) => {
+    d.classList.toggle("active", i === tourIdx);
+    d.classList.toggle("done", i < tourIdx);
+  });
+
+  document.querySelectorAll(".filter-btn").forEach(b => b.classList.toggle("active", b.dataset.filter === "all"));
+  document.querySelectorAll(".hotspot").forEach(el => {
+    const isHit = step.highlight.includes(el.dataset.id);
+    el.classList.toggle("dimmed", !isHit);
+    el.classList.toggle("spotlight", isHit);
+  });
+  selectComponent(step.id);
+}
+
+document.getElementById("tourPrev").addEventListener("click", () => goTour(tourIdx - 1));
+document.getElementById("tourNext").addEventListener("click", () => {
+  if (tourIdx === TOUR_STEPS.length - 1) goTour(0);
+  else goTour(tourIdx + 1);
+});
+
+// Build 16 LEDs & 16 Switches inside SVG
+const ledsGroup = document.getElementById("svgLedsGroup");
+const swGroup = document.getElementById("svgSwitchesGroup");
+const swState = new Array(16).fill(0);
+let counterVal = 0;
+let fpgaConfigured = true;
+
+for (let i = 15; i >= 0; i--) {
+  const idx = 15 - i;
+  const x = 112 + idx * 45.5;
+
+  const led = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  led.setAttribute("id", `svgLed${i}`);
+  led.setAttribute("x", x);
+  led.setAttribute("y", 448);
+  led.setAttribute("width", 18);
+  led.setAttribute("height", 11);
+  led.setAttribute("rx", 3);
+  led.setAttribute("fill", "#1a2f24");
+  led.setAttribute("stroke", "#475569");
+  ledsGroup.appendChild(led);
+
+  const ltxt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  ltxt.setAttribute("x", x + 9);
+  ltxt.setAttribute("y", 471);
+  ltxt.setAttribute("fill", "#94a3b8");
+  ltxt.setAttribute("font-size", "7.5");
+  ltxt.setAttribute("text-anchor", "middle");
+  ltxt.textContent = i;
+  ledsGroup.appendChild(ltxt);
+
+  const swWrap = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  swWrap.style.cursor = "pointer";
+  const body = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  body.setAttribute("x", x - 1);
+  body.setAttribute("y", 486);
+  body.setAttribute("width", 20);
+  body.setAttribute("height", 34);
+  body.setAttribute("rx", 3);
+  body.setAttribute("fill", (i === 8 || i === 9) ? "#3b2c14" : "#18202c");
+  body.setAttribute("stroke", (i === 8 || i === 9) ? "#f59e0b" : "#64748b");
+  body.setAttribute("stroke-width", (i === 8 || i === 9) ? "1.6" : "1.2");
+
+  const knob = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  knob.setAttribute("id", `svgSwKnob${i}`);
+  knob.setAttribute("x", x + 2);
+  knob.setAttribute("y", 502);
+  knob.setAttribute("width", 14);
+  knob.setAttribute("height", 15);
+  knob.setAttribute("rx", 2);
+  knob.setAttribute("fill", "#cbd5e1");
+
+  const stxt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  stxt.setAttribute("x", x + 9);
+  stxt.setAttribute("y", 533);
+  stxt.setAttribute("fill", (i === 8 || i === 9) ? "#fcd34d" : "#cbd5e1");
+  stxt.setAttribute("font-size", "8");
+  stxt.setAttribute("text-anchor", "middle");
+  stxt.textContent = i;
+
+  swWrap.appendChild(body);
+  swWrap.appendChild(knob);
+  swWrap.appendChild(stxt);
+  swWrap.addEventListener("click", (e) => {
+    e.stopPropagation();
+    clearDim();
+    selectComponent("switches");
+    toggleSwitch(i);
+  });
+  swGroup.appendChild(swWrap);
+}
+
+function clearDim() {
+  document.querySelectorAll(".hotspot").forEach(el => el.classList.remove("dimmed", "spotlight"));
+}
+
+function toggleSwitch(i) {
+  swState[i] = swState[i] ? 0 : 1;
+  const knob = document.getElementById(`svgSwKnob${i}`);
+  knob.setAttribute("y", swState[i] ? 489 : 502);
+  knob.setAttribute("fill", swState[i] ? "#38bdf8" : "#cbd5e1");
+  updateBoardOutputs();
+  const statusEl = document.getElementById("simStatus");
+  const swHex = getSwitchWord().toString(16).toUpperCase().padStart(4, "0");
+  const extra = (i === 8 || i === 9) ? "（⚠️ 注意：原理图 Fig.16 标明 SW8/SW9 接 1.8V，XDC 必须是 LVCMOS18！）" : "";
+  statusEl.innerHTML = `拨动 <b>SW[${i}] = ${swState[i]}</b> → 当前 16 位开关值 <code>0x${swHex}</code> ${extra}`;
+}
+
+function getSwitchWord() {
+  let v = 0;
+  for (let i = 0; i < 16; i++) if (swState[i]) v |= (1 << i);
+  return v;
+}
+
+function updateBoardOutputs() {
+  const seg = document.getElementById("segDisplayText");
+  const doneLed = document.getElementById("doneLed");
+  if (!fpgaConfigured) {
+    doneLed.setAttribute("fill", "#1f2937");
+    doneLed.removeAttribute("filter");
+    seg.textContent = "--------";
+    seg.setAttribute("fill", "#334155");
+    for (let i = 0; i < 16; i++) {
+      const l = document.getElementById(`svgLed${i}`);
+      l.setAttribute("fill", "#1a2f24");
+      l.removeAttribute("filter");
+    }
+    return;
+  }
+  doneLed.setAttribute("fill", "#22c55e");
+  doneLed.setAttribute("filter", "url(#glowGreen)");
+  const swHex = getSwitchWord().toString(16).toUpperCase().padStart(4, "0");
+  const cntHex = (counterVal & 0xFFFF).toString(16).toUpperCase().padStart(4, "0");
+  seg.textContent = swHex + cntHex;
+  seg.setAttribute("fill", "#ef4444");
+  for (let i = 0; i < 16; i++) {
+    const l = document.getElementById(`svgLed${i}`);
+    if (swState[i]) {
+      l.setAttribute("fill", "#22c55e");
+      l.setAttribute("filter", "url(#glowGreen)");
+    } else {
+      l.setAttribute("fill", "#1a2f24");
+      l.removeAttribute("filter");
+    }
+  }
+}
+
+function selectComponent(id) {
+  const data = COMPONENTS[id];
+  if (!data) return;
+  document.querySelectorAll(".hotspot").forEach(el => {
+    el.classList.toggle("selected", el.dataset.id === id);
+  });
+  document.getElementById("inspCategory").textContent = data.cat;
+  const rows = data.pins.map(p =>
+    `<tr><td><code>${p[0]}</code></td><td><code>${p[1]}</code></td><td>${p[2]}</td><td>${p[3]}</td></tr>`
+  ).join("");
+  document.getElementById("inspectorContent").innerHTML = `
+    <div class="comp-title">
+      <h2>${data.name}</h2>
+      <span class="pol-tag ${data.polClass}">${data.polarity}</span>
+    </div>
+    <p class="comp-desc">${data.desc}</p>
+    <div class="section-lbl">管脚映射与电气参数 (已核对官方手册 & Master XDC)</div>
+    <table class="pin-table">
+      <thead><tr><th>信号/项目</th><th>引脚</th><th>电平标准</th><th>说明</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="section-lbl">${data.codeTitle}</div>
+    <pre>${data.code.replace(/</g, "&lt;")}</pre>
+    <div class="warn-box">${data.warn}</div>
+  `;
+}
+
+document.querySelectorAll(".hotspot").forEach(el => {
+  el.addEventListener("click", () => {
+    clearDim();
+    selectComponent(el.dataset.id);
+  });
+});
+
+document.getElementById("filterBar").addEventListener("click", (e) => {
+  const btn = e.target.closest(".filter-btn");
+  if (!btn) return;
+  const filter = btn.dataset.filter;
+  document.querySelectorAll(".filter-btn").forEach(b => b.classList.toggle("active", b === btn));
+  document.querySelectorAll(".hotspot").forEach(el => {
+    const cats = (el.dataset.cat || "").split(" ");
+    if (filter === "all") {
+      el.classList.remove("dimmed", "spotlight");
+    } else if (cats.includes(filter)) {
+      el.classList.remove("dimmed");
+      el.classList.add("spotlight");
+    } else {
+      el.classList.add("dimmed");
+      el.classList.remove("spotlight");
+    }
+  });
+  if (filter === "buttons") selectComponent("btn_dpad");
+  else if (filter === "power") selectComponent("jp1");
+  else if (filter === "display") selectComponent("seg7");
+  else if (filter === "switches") selectComponent("switches");
+  else if (filter === "periph") selectComponent("fpga");
+});
+
+// Oscilloscope Waveform & Button Simulator
+const canvas = document.getElementById("waveCanvas");
+const ctx = canvas.getContext("2d");
+let activeSim = "BTNC";
+let simPressed = false;
+let rawSamples = new Array(210).fill(0);
+let cleanSamples = new Array(210).fill(0);
+let bounceTicks = 0;
+
+const SIM_META = {
+  BTNU: { pin: "M18", activeLow: false, svgId: "svgBtnU", comp: "btn_dpad" },
+  BTND: { pin: "P18", activeLow: false, svgId: "svgBtnD", comp: "btn_dpad" },
+  BTNL: { pin: "P17", activeLow: false, svgId: "svgBtnL", comp: "btn_dpad" },
+  BTNR: { pin: "M17", activeLow: false, svgId: "svgBtnR", comp: "btn_dpad" },
+  BTNC: { pin: "N17", activeLow: false, svgId: "svgBtnC", comp: "btn_dpad" },
+  CPU_RESET: { pin: "C12", activeLow: true, svgId: "svgResetBtn", comp: "btn_reset" },
+  PROG: { pin: "PROGRAM_B", activeLow: true, svgId: "svgProgBtn", comp: "btn_prog" }
+};
+
+function updateWaveLabels() {
+  const m = SIM_META[activeSim];
+  const lvl = m.activeLow ? (simPressed ? 0 : 1) : (simPressed ? 1 : 0);
+  document.getElementById("waveTitle").textContent = `当前观测：${activeSim} (${m.pin})`;
+  const pill = document.getElementById("waveLevel");
+  pill.className = "level-pill " + (lvl ? "lvl-hi" : "lvl-lo");
+  pill.textContent = (simPressed ? "按下：" : "松开：") + (lvl ? "1 (3.3V)" : "0 (0V)");
+}
+
+function pressSim(name) {
+  activeSim = name;
+  simPressed = true;
+  bounceTicks = 14;
+  const m = SIM_META[name];
+  clearDim();
+  selectComponent(m.comp);
+  updateWaveLabels();
+  const svgDot = document.getElementById(m.svgId);
+  if (svgDot) svgDot.setAttribute("fill", m.activeLow ? "#fca5a5" : "#38bdf8");
+
+  const status = document.getElementById("simStatus");
+  if (name === "CPU_RESET") {
+    counterVal = 0;
+    updateBoardOutputs();
+    status.innerHTML = `按下左红键 <b>CPU_RESET (C12 低有效→0)</b>：数码管低 4 位计数器清零为 <code>0000</code>，旁边 <b>DONE 绿灯保持常亮</b>（FPGA 电路未被擦除）！`;
+  } else if (name === "PROG") {
+    fpgaConfigured = false;
+    updateBoardOutputs();
+    status.innerHTML = `按下右红键 <b>PROG (PROGRAM_B→0)</b>：FPGA SRAM 已清空，<b>DONE 绿灯熄灭</b>！松开后按右上角 JP1 重新加载……`;
+  } else {
+    if (!fpgaConfigured) {
+      status.innerHTML = `当前 FPGA 处于空白未配置状态，按下 ${name} 不会有响应。请等待重载完成。`;
+    } else {
+      if (name === "BTNU" || name === "BTNR" || name === "BTNC") counterVal++;
+      else if (name === "BTND" || name === "BTNL") counterVal = (counterVal - 1) & 0xFFFF;
+      updateBoardOutputs();
+      status.innerHTML = `按下 <b>${name} (${m.pin} 高有效→1)</b>：观察上方黄色曲线中的机械抖动毛刺，经消抖模块过滤为下方绿色干净电平！计数器 = <code>0x${(counterVal & 0xFFFF).toString(16).toUpperCase().padStart(4,"0")}</code>`;
+    }
+  }
+}
+
+function releaseSim(name) {
+  if (!simPressed) return;
+  simPressed = false;
+  bounceTicks = 10;
+  const m = SIM_META[name];
+  updateWaveLabels();
+  const svgDot = document.getElementById(m.svgId);
+  if (svgDot) {
+    if (name === "BTNC") svgDot.setAttribute("fill", "#38bdf8");
+    else if (name === "CPU_RESET") svgDot.setAttribute("fill", "#ef4444");
+    else if (name === "PROG") svgDot.setAttribute("fill", "#dc2626");
+    else svgDot.setAttribute("fill", "#475569");
+  }
+  if (name === "PROG") {
+    setTimeout(() => {
+      fpgaConfigured = true;
+      counterVal = 0;
+      updateBoardOutputs();
+      document.getElementById("simStatus").innerHTML = `<b>PROG 重载完成！</b>DONE 绿灯重新点亮，FPGA 已从 QSPI Flash 恢复初始状态。`;
+    }, 900);
+  }
+}
+
+document.querySelectorAll(".sim-btn").forEach(btn => {
+  const name = btn.dataset.sim;
+  btn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    btn.classList.add("pressed");
+    pressSim(name);
+  });
+  const end = () => {
+    btn.classList.remove("pressed");
+    releaseSim(name);
+  };
+  btn.addEventListener("pointerup", end);
+  btn.addEventListener("pointerleave", end);
+  btn.addEventListener("pointercancel", end);
+});
+
+function tickWave() {
+  const m = SIM_META[activeSim];
+  const target = m.activeLow ? (simPressed ? 0 : 1) : (simPressed ? 1 : 0);
+  let raw = target;
+  if (bounceTicks > 0) {
+    bounceTicks--;
+    raw = (bounceTicks % 3 === 0) ? (1 - target) : target;
+  }
+  const clean = (bounceTicks > 5) ? (cleanSamples[cleanSamples.length - 1]) : target;
+  rawSamples.push(raw); rawSamples.shift();
+  cleanSamples.push(clean); cleanSamples.shift();
+
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#162233";
+  ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += 35) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(0, H/2); ctx.lineTo(W, H/2); ctx.stroke();
+
+  ctx.font = "10px ui-monospace, Menlo, monospace";
+  ctx.fillStyle = "#fbbf24";
+  ctx.fillText("原始引脚电平 (含机械抖动)", 8, 13);
+  ctx.fillStyle = "#4ade80";
+  ctx.fillText("消抖后稳定信号 (送入逻辑)", 8, 72);
+
+  function drawTrace(arr, yHi, yLo, color) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < arr.length; i++) {
+      const x = (i / (arr.length - 1)) * W;
+      const y = arr[i] ? yHi : yLo;
+      if (i === 0) ctx.moveTo(x, y);
+      else {
+        const prevY = arr[i - 1] ? yHi : yLo;
+        ctx.lineTo(x, prevY);
+        ctx.lineTo(x, y);
+      }
+    }
+    ctx.stroke();
+  }
+  drawTrace(rawSamples, 22, 50, "#fbbf24");
+  drawTrace(cleanSamples, 80, 108, "#4ade80");
+  requestAnimationFrame(tickWave);
+}
+
+updateBoardOutputs();
+updateWaveLabels();
+goTour(0);
+requestAnimationFrame(tickWave);
+</script>
+</body>
+</html>

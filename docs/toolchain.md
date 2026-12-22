@@ -1,6 +1,6 @@
 # 工具命令手册（macOS 本机）
 
-所有工具通过 Homebrew 安装在 `/opt/homebrew/bin/`：
+本页列出的仿真和烧录工具通过 Homebrew 安装在 `/opt/homebrew/bin/`。Mac 原生综合、布局布线与位流生成见 [工作流](workflow.md)。
 
 | 工具 | 版本 | 路径 |
 | --- | --- | --- |
@@ -9,7 +9,7 @@
 | surfer | 0.7.0 | `/opt/homebrew/bin/surfer` |
 | openFPGALoader | 1.2.0 | `/opt/homebrew/bin/openFPGALoader` |
 
-以下命令假定在某个实验目录下执行，目录结构为 `rtl/`、`tb/`、`xdc/`、`scripts/`、`build/`，可直接使用 [../templates/Makefile](../templates/Makefile)。
+以下命令在实验目录下执行。新实验参考 [board_test 的 Makefile](../labs/board_test/Makefile)，其中 `make bit` 只构建，`make flash` 会在需要时构建并写入 SRAM。
 
 ## 1. verilator — 静态检查
 

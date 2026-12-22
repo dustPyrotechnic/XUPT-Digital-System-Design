@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d11">
+  <title>NOVA 16 · 光场观测台</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23090d11'/%3E%3Cpath d='M3 17h6l4-11 5 20 4-13 3 4h4' fill='none' stroke='%2353ebc4' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/scope.css">
+  <script defer src="/scope.js"></script>
+</head>
+<body>
+  <header><div class="shell bar">
+    <div class="brand"><svg viewBox="0 0 40 32" fill="none" aria-hidden="true"><path d="M1 22h5L14 6l7 20L29 7l5 15h5" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/></svg>NOVA<span>16</span></div>
+    <span class="descriptor">光场观测台</span>
+    <span id="link" role="status">等待串口</span>
+    <button id="help" title="板上操作指南" aria-label="板上操作指南"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2.5-3 2.4-3 4.5M12 17h.01"/></svg><span>操作指南</span></button>
+    <a class="button primary" id="export" href="/nova16.vcd" download="nova16.vcd" aria-disabled="true" title="导出最近 30 秒的实时遥测，使用 Surfer 查看"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>导出 VCD</a>
+  </div></header>
+  <main class="shell">
+    <p id="error" hidden role="alert"></p>
+    <div class="workspace">
+      <section class="field card">
+        <div class="field-head">
+          <div><div class="eyebrow"><span id="scene">SCENE —</span><span class="slash">/</span><span id="code">NOVA</span></div>
+            <h1 id="name">等待板卡</h1></div>
+          <div class="speed"><span id="auto">未同步</span><span class="divider"></span>速度 <span id="bars" aria-label="速度档位"><i></i><i></i><i></i><i></i><i></i></span></div>
+        </div>
+        <canvas id="terrain" aria-label="过去 2.4 秒，16 路 LED 亮度随时间的演化"></canvas>
+        <div class="strip"><div class="rail" id="lanes"></div></div>
+        <div class="hint"><svg viewBox="0 0 24 24"><path d="M3 12h5l3-8 4 16 3-8h3"/></svg><span id="tip">连接 PROG 口，加载 NOVA-16 位流。观测台不会向板上发送指令。</span><span id="shortcut"></span></div>
+      </section>
+      <aside>
+        <section class="card board">
+          <div class="section-head"><h2>板载显示</h2><span class="tag">NEXYS 4 DDR</span></div>
+          <div id="seven" role="img" aria-label="八位共阳极数码管"></div>
+          <div class="rgb-bar"><span><i id="ld17"></i>LD17</span><span id="rgb17">—</span><span><i id="ld16"></i>LD16</span><span id="rgb16">—</span></div>
+        </section>
+        <section class="card motion">
+          <div class="section-head"><h2>重力矢量</h2><span class="tag" id="sensor">ADXL362</span></div>
+          <div class="imu">
+            <svg id="radar" viewBox="0 0 180 180" aria-label="X 与 Y 加速度投影" role="img">
+              <defs><radialGradient id="well"><stop stop-color="#223d42"/><stop offset="1" stop-color="#111d24"/></radialGradient></defs>
+              <circle cx="90" cy="90" r="77" fill="url(#well)"/><g stroke="#31444c" fill="none"><circle cx="90" cy="90" r="77"/><circle cx="90" cy="90" r="52" stroke-dasharray="2 4"/><circle cx="90" cy="90" r="27" stroke-dasharray="2 4"/><path d="M13 90h154M90 13v154"/></g>
+              <circle cx="90" cy="90" r="73" fill="none" stroke="#476168" stroke-width="4" stroke-dasharray="1 10.47"/>
+              <g fill="#8aabb7" font-size="10" text-anchor="middle"><text x="90" y="9">Y</text><text x="175" y="94">X</text></g>
+              <path id="trail" fill="none" stroke="#56e8ca" stroke-opacity=".5" stroke-width="2"/>
+              <g id="vector" visibility="hidden"><circle r="15" fill="#4dffd0" opacity=".12"/><circle r="7" fill="#64f7cc"/><circle r="3" fill="#d6fff4"/></g>
+            </svg>
+            <dl><div><dt>X</dt><dd id="x">—</dd></div><div><dt>Y</dt><dd id="y">—</dd></div><div><dt>Z</dt><dd id="z">—</dd></div></dl>
+          </div>
+          <div class="motion-foot"><span>合加速度</span><b id="norm">—</b></div>
+        </section>
+      </aside>
+    </div>
+    <section class="card trace">
+      <div class="trace-head"><h2>时域记录</h2><span class="tag" id="frame">FRAME —</span>
+        <div class="tabs" role="group" aria-label="记录时窗"><button data-span="2">2 s</button><button data-span="5">5 s</button><button data-span="10" aria-pressed="true">10 s</button></div>
+        <button id="pause" disabled title="只暂停画面，FPGA 仍在运行（空格）"><svg viewBox="0 0 24 24" id="pause-icon"><path d="M8 5v14M16 5v14"/></svg><span>暂停</span></button>
+      </div>
+      <div class="timeline"><div class="axis"><span>LD15</span><span>LD0</span></div><canvas id="heat" tabindex="0" role="slider" aria-label="拖动查看历史帧，方向键逐帧移动" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></canvas></div>
+      <div id="ticks"></div>
+    </section>
+    <footer><span>ARTIX-7  /  XC7A100T</span><span>100 MHz</span><span class="push">UART 115200</span><span id="quality">—</span></footer>
+  </main>
+  <dialog id="guide">
+    <div class="section-head"><h2>板上操作指南</h2><button id="close" aria-label="关闭指南"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button></div>
+    <p>所有操作都在实体板上完成。短按中键切换场景，长按约 1 秒恢复自动巡演。上下键调节速度。</p>
+    <ol><li><b>弦波干涉</b>拨动任意开关，在对应位置激发波。左右键从两端发波。</li><li><b>双星轨道</b>左右键切换轨道、脉冲与流光，开关反转对应灯的亮度。</li><li><b>元胞宇宙</b>左右键切换规则 30、90、110、184，拨动开关改变细胞状态。</li><li><b>光球折返</b>按左右键发球。球进入另一端最后三盏灯时，按该侧键击回。失误后按任一侧重开。</li><li><b>重力光球</b>同时按上下键进入，左右倾斜板子控制光球。左右键推球，同时按下左右键校准水平。数码管显示 X、Y 的原始读数。</li></ol>
+    <p>点击或拖动时域记录查看历史，用左右方向键逐帧移动。空格暂停或恢复观测，板子持续运行。VCD 导出最近 30 秒的实机采样。</p>
+  </dialog>
+</body>
+</html>
