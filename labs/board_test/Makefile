@@ -57,9 +57,9 @@ flash: $(BIT)
 	cat $(BUILD)/status.log
 	grep -Eq '^Done +0x1' $(BUILD)/status.log && grep -Eq '^EOS +0x1' $(BUILD)/status.log
 
-# 固化到板载 QSPI Flash（断电不丢）
-flash-qspi:
-	openFPGALoader -b $(BOARD) -f $(BIT)
+# 备份并固化到板载 QSPI Flash
+flash-qspi: $(BIT)
+	bash ../../scripts/flash-qspi.sh "$(BOARD)" "$(BIT)"
 
 $(BUILD):
 	mkdir -p $(BUILD)

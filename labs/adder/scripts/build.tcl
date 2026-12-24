@@ -47,5 +47,7 @@ report_timing_summary -file [file join $out_dir timing_summary.rpt]
 report_utilization    -file [file join $out_dir utilization.rpt]
 report_drc            -file [file join $out_dir drc.rpt]
 
+set_property BITSTREAM.CONFIG.SPI_BUSWIDTH 4 [current_design]
+set_property BITSTREAM.CONFIG.CONFIGRATE 22 [current_design]
 write_bitstream -force [file join $out_dir ${top}.bit]
 puts "INFO: bitstream written to [file join $out_dir ${top}.bit]"

@@ -8,13 +8,12 @@ module tb_top;
     reg clk = 0, sw0 = 0, sw15 = 0, sw14 = 0, sw13 = 0;
     reg [4:0] keys = 0;
     wire [7:0] an, ca;
-    wire led0, led8, led11, led12, led13, led14;
+    wire [15:0] led;
 
     top #(.DEBOUNCE_CYCLES(20'd8), .SCAN_CYCLES(SLOT), .WINDOW_CYCLES(WINDOW)) dut (
         .CLK(clk), .SW0(sw0), .SW15(sw15), .SW14(sw14), .SW13(sw13),
         .BTNL(keys[0]), .BTNR(keys[1]), .BTNU(keys[2]), .BTNC(keys[3]), .BTND(keys[4]),
-        .LED0(led0), .LED8(led8), .LED11(led11), .LED12(led12),
-        .LED13(led13), .LED14(led14), .SSEG_AN(an), .SSEG_CA(ca)
+        .LED(led), .SSEG_AN(an), .SSEG_CA(ca)
     );
     always #5 clk = ~clk;
 
@@ -26,8 +25,8 @@ module tb_top;
     endtask
 
     task automatic check_stored(input [1:0] op);
-        if ({led0, led11, led12} !== {sw0, op})
-            $fatal(1, "SW0=%b stored=%b, LED0/11/12=%b%b%b", sw0, op, led0, led11, led12);
+        if ({led[0], led[11], led[12]} !== {sw0, op})
+            $fatal(1, "SW0=%b stored=%b, LED0/11/12=%b%b%b", sw0, op, led[0], led[11], led[12]);
     endtask
 
     // 每 8 个扫描时隙观察一次选中位，250 个时隙的半周期应占 31 或 32 帧。
@@ -39,7 +38,7 @@ module tb_top;
         reg previous_blank, blank;
         integer edges, last_change, frames;
         edges = 0;
-        frames = (selected != 0) ? 65 : (sw15 ? 33 : 1);
+        frames = (selected != 0) ? 65 : 33;
         repeat (8*SLOT) @(negedge clk);
         while (an !== 8'hff) @(negedge clk);
         while (an !== 8'hfe) @(negedge clk);
@@ -64,8 +63,8 @@ module tb_top;
                     previous_blank = blank;
                     if (blank) segments = 8'hff;
                 end
-                if (led8 !== overflow || an !== ~(8'h01 << i) || ca !== segments)
-                    $fatal(1, "expected %h digit %0d CA=%h; LED8=%b AN=%h CA=%h", symbols, i, segments, led8, an, ca);
+                if (led[8] !== overflow || an !== ~(8'h01 << i) || ca !== segments)
+                    $fatal(1, "expected %h digit %0d CA=%h; LED8=%b AN=%h CA=%h", symbols, i, segments, led[8], an, ca);
                 while (an !== 8'hff) begin
                     if (ca !== segments || an !== ~(8'h01 << i))
                         $fatal(1, "digit %0d changed while active", i);
@@ -78,67 +77,71 @@ module tb_top;
         if (selected && edges < 2) $fatal(1, "cursor did not blink: %b", selected);
     endtask
 
-    task automatic check_panel(input [7:0] number, input bit overflow);
-        reg [31:0] digits;
-        for (int i = 0; i < 8; i++) digits[4*i +: 4] = number[i];
-        check_frame(digits, 0, overflow);
-    endtask
-
     task automatic check_marker(input [1:0] expected);
         repeat (HOLD) @(negedge clk);
-        if ({led13, led14} !== expected)
-            $fatal(1, "expected marker %b, LED13/14=%b%b", expected, led13, led14);
+        if ({led[13], led[14]} !== expected)
+            $fatal(1, "expected marker %b, LED13/14=%b%b", expected, led[13], led[14]);
     endtask
 
     initial begin
-        #2000000;
+        #4000000;
         $fatal(1, "display scan timeout");
     end
 
     initial begin
         $dumpfile("build/tb_top.vcd");
         $dumpvars(0, tb_top);
-        check_panel(0, 0);
-        tap(RIGHT); tap(LEFT); tap(RIGHT);
-        check_panel(5, 0);
+        repeat (64*8*SLOT) @(negedge clk);
+        // 二进制同样从个位编辑，右移从个位绕到最高位，上下均只翻转当前位。
+        check_frame(32'hfffffff0, 1, 0);
+        tap(RIGHT);
+        check_frame(32'hf0000000, 7'b1000000, 0);
+        tap(LEFT); tap(DOWN); tap(LEFT); tap(LEFT); tap(UP);
+        check_frame(32'hfffff101, 4, 0);
         check_stored(0);
-        tap(UP); check_stored(1);
-        tap(RIGHT); tap(RIGHT); check_stored(1);
+
+        // 101 + 11 = 1000；以上一次结果续算 1000 - 1011 = -11。
+        sw14 = 1; check_marker(1);
+        tap(CENTER); check_marker(0); check_stored(1);
+        tap(UP); tap(LEFT); tap(DOWN);
+        check_frame(32'hffffff11, 2, 0);
+        check_stored(1);
         tap(CENTER); check_stored(0);
-        check_panel(8, 0);
-        tap(UP); check_stored(1);
-        tap(RIGHT); tap(CENTER); check_stored(0);
-        check_panel(9, 0);
+        check_frame(32'hffff1000, 0, 0);
+        sw13 = 1; check_marker(2);
+        tap(CENTER); check_stored(2);
+        tap(DOWN); tap(LEFT); tap(DOWN); tap(LEFT); tap(LEFT); tap(UP);
+        tap(CENTER); check_stored(0);
+        check_frame(32'hfffffa11, 0, 0);
 
-        repeat (8) tap(RIGHT);
-        check_panel(255, 0);
-        // 当前帧已经开始，切换到下个操作数不应撕裂高位显示。
-        tap(UP); tap(RIGHT);
-        while (an !== 8'h7f) @(negedge clk);
+        // 127 + 1：中途切换到新操作数，当前扫描帧的最高数字仍应是 1。
+        repeat (7) begin tap(DOWN); tap(LEFT); end
+        check_frame(32'hf1111111, 1, 0);
+        sw14 = 0; check_marker(1);
+        tap(CENTER); tap(UP);
+        while (an !== 8'hbf) @(negedge clk);
         if (ca !== 8'hf9) $fatal(1, "mixed old and new input in one scan frame");
-        check_panel(1, 0);
         tap(CENTER);
-        check_panel(0, 1);
+        check_frame(32'hfffffff0, 0, 1);
 
-        tap(UP); check_stored(1);
+        sw14 = 1; check_marker(1);
+        tap(CENTER); check_stored(1);
         sw0 = 1;
-        tap(RIGHT); check_stored(0);
-        keys = RIGHT;
-        check_panel(0, 0);
+        tap(UP); check_stored(0);
+        keys = UP;
+        check_frame(32'hfffffff0, 0, 0);
         sw0 = 0;
-        check_panel(0, 0);
+        check_frame(32'hfffffff0, 1, 0);
         check_stored(0);
         keys = 0;
         repeat (HOLD) @(negedge clk);
-        tap(LEFT); tap(UP); check_stored(1);
-        tap(CENTER); check_stored(0);
-        tap(RIGHT); tap(UP); tap(LEFT); tap(UP); tap(RIGHT); tap(CENTER);
-        check_panel(2, 0);
-        // 二进制时切换符号拨片无效，切换到十进制也不能重放。
-        sw13 = 1; sw14 = 1;
-        check_marker(0);
+
+        // 已经确认的 0 + 和尚未消费的符号，都不能跨模式保留。
+        sw14 = 0; check_marker(1);
+        tap(CENTER); check_stored(1);
+        sw14 = 1; check_marker(1);
         sw15 = 1;
-        check_marker(0);
+        check_marker(0); check_stored(0);
         check_frame(32'hfffffff0, 1, 0);
         // 百位选中时保留十位、个位的占位零；输入 123 后只有十位整位闪烁。
         tap(LEFT); tap(LEFT);
@@ -215,12 +218,12 @@ module tb_top;
         keys = RIGHT;
         sw15 = 0;
         check_marker(0); check_stored(0);
-        check_panel(0, 0);
+        check_frame(32'hfffffff0, 1, 0);
         keys = 0;
         repeat (HOLD) @(negedge clk);
-        tap(RIGHT); tap(CENTER);
-        check_panel(1, 0);
-        $display("PASS: binary/decimal, clear and stored +/- LEDs, whole-digit blink (1 3/123), trim, DP off, adjacent sign (-3, -1010, -1001010), -3+5=2, timeout, overflow and mode reset");
+        tap(UP); tap(CENTER);
+        check_frame(32'hfffffff1, 0, 0);
+        $display("PASS: shared controls, binary 101+11=1000 and 1000-1011=-11, decimal arithmetic, blink, sign, clear, overflow, LEDs and mode reset");
         $finish;
     end
 endmodule

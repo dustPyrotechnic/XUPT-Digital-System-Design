@@ -8,7 +8,7 @@ CASES := panel cells tide rally gravity adxl362 nova telemetry link top
 BOARD := nexys_a7_100
 PYTHON := python3 -B
 .DELETE_ON_ERROR:
-.PHONY: verify lint sim wave bit flash restore probe check scope
+.PHONY: verify lint sim wave bit flash flash-qspi restore probe check scope
 
 verify: lint sim
 	$(PYTHON) tb/test_stream.py
@@ -47,7 +47,11 @@ build/top.bit: build/top.fasm
 	"$(OPENXC7)/bin/xc7frames2bit" --part_file "$(DB)/$(PART)/part.yaml" \
 		--part_name $(PART) --frm_file build/top.frames --output_file $@
 
-# Never pass -f. Restoring the previous lab does not rebuild or change its files.
+# 备份并固化到板载 QSPI Flash
+flash-qspi: bit
+	bash ../../scripts/flash-qspi.sh "$(BOARD)" build/top.bit
+
+# Flash and restore remain SRAM-only.
 flash: bit
 	bash scripts/load.sh $(BOARD) build/top.bit
 

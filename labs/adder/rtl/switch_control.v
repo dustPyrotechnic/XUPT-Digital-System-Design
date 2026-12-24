@@ -15,14 +15,14 @@ module switch_control #(
     output reg [1:0] marker
 );
     (* ASYNC_REG = "TRUE" *) reg [2:0] meta, synced;
-    reg [1:0] discard;
+    reg [2:0] discard;
     wire [2:0] changed;
     reg [26:0] remaining;
 
     initial begin
         meta = 0;
         synced = 0;
-        discard = 2'b11;
+        discard = 3'b111;
         mode_changed = 0;
         marker = 0;
         remaining = 0;
@@ -31,8 +31,8 @@ module switch_control #(
     always @(posedge clk) begin
         meta <= {sw_mode, sw_minus, sw_plus};
         synced <= meta;
-        // 清零及二进制期间采入的样本穿过同步链后只用于更新基准。
-        discard <= {discard[0], clear || !decimal_mode};
+        // 上电先等两拍同步并采一次初值；清零或换模式后丢弃同步链内的旧样本。
+        discard <= clear ? 3'b011 : (discard >> 1);
         mode_changed <= changed[2];
     end
 
@@ -41,7 +41,7 @@ module switch_control #(
         for (i = 0; i < 3; i = i + 1) begin : debounce
             reg level;
             reg [19:0] count;
-            wire baseline = (i != 2) && (clear || !decimal_mode || |discard);
+            wire baseline = (i != 2) && (clear || |discard);
             if (i == 2) begin : mode_output
                 assign decimal_mode = level;
             end
@@ -66,7 +66,7 @@ module switch_control #(
     endgenerate
 
     always @(posedge clk) begin
-        if (clear || !decimal_mode || changed[2]) begin
+        if (clear || changed[2]) begin
             marker <= 0;
             remaining <= 0;
         end else if (changed[0] || changed[1]) begin

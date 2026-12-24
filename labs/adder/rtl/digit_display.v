@@ -4,6 +4,8 @@ module digit_display #(
     parameter [16:0] SCAN_CYCLES = 17'd100000
 ) (
     input  wire        clk,
+    input  wire        booting,
+    output wire        next_frame,
     input  wire [31:0] symbols,
     input  wire [7:0]  cursor,
     output reg  [7:0]  an, ca
@@ -40,11 +42,13 @@ module digit_display #(
 
     wire [6:0] glyph = segments(frame[{digit, 2'b00} +: 4]);
     wire hide_digit = frame_cursor[digit] && blink_off;
+    // 帧锁存前一拍准备新图案，八位数码管始终显示同一帧。
+    assign next_frame = digit == 3'd7 && timer == SCAN_CYCLES - 17'd2;
 
     initial begin
         timer = 0;
         digit = 0;
-        frame = 0;
+        frame = 32'hffffffff;
         frame_cursor = 0;
         blink_slots = 0;
         blink_off = 0;
@@ -58,7 +62,10 @@ module digit_display #(
             an <= 8'hff;
             digit <= digit + 1'b1;
             // 复用 1 ms 扫描节拍，每 250 ms 切换选中位的亮灭状态。
-            if (blink_slots == 8'd249) begin
+            if (booting) begin
+                blink_slots <= 0;
+                blink_off <= 0;
+            end else if (blink_slots == 8'd249) begin
                 blink_slots <= 0;
                 blink_off <= ~blink_off;
             end else begin

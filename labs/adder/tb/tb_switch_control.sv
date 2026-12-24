@@ -3,7 +3,7 @@
 module tb_switch_control;
     localparam D = 4, LATENCY = D + 2, N = 10;
     localparam [1:0] NONE = 0, PLUS = 1, MINUS = 2;
-    reg clk = 0, sw_mode = 1, sw_plus = 1, sw_minus = 1;
+    reg clk = 0, sw_mode = 0, sw_plus = 1, sw_minus = 1;
     reg reset_switch = 0, center = 0;
     wire decimal_mode, mode_changed;
     wire [1:0] marker;
@@ -27,14 +27,16 @@ module tb_switch_control;
 
     task automatic consume(input [1:0] expected);
         center = 1;
-        check(1, 1, 0, NONE);
+        check(1, sw_mode, 0, NONE);
         center = 0;
         if (sampled !== expected)
             $fatal(1, "%0t: center sampled %b, expected %b", $time, sampled, expected);
     endtask
 
     initial begin
-        // 三个拨片上电已高，不能产生运算符。
+        // 二进制上电时两个符号拨片均已拨上，不应误选运算符。
+        check(LATENCY+1, 0, 0, NONE);
+        sw_mode = 1;
         check(LATENCY-1, 0, 0, NONE);
         check(1, 1, 1, NONE);
         check(LATENCY, 1, 0, NONE);
@@ -108,7 +110,7 @@ module tb_switch_control;
         check(1, 1, 0, MINUS);
         consume(MINUS);
 
-        // 清零不阻塞模式切换，二进制期间及进入十进制前的变化不补发。
+        // 清零不阻塞模式切换，切换沿附近的变化不补发。
         reset_switch = 1;
         sw_mode = 0;
         check(LATENCY-1, 1, 0, NONE);
@@ -130,7 +132,22 @@ module tb_switch_control;
         check(LATENCY-1, 1, 0, PLUS);
         check(1, 0, 1, NONE);
         check(1, 0, 0, NONE);
-        $display("PASS tb_switch_control");
+        // 切回二进制后，反向拨动同样有效，标记可覆盖且只能消费一次。
+        check(LATENCY, 0, 0, NONE);
+        sw_minus = 0;
+        check(LATENCY-1, 0, 0, NONE);
+        check(1, 0, 0, MINUS);
+        sw_plus = 1;
+        check(LATENCY-1, 0, 0, MINUS);
+        check(1, 0, 0, PLUS);
+        consume(PLUS);
+        consume(NONE);
+        sw_minus = 1;
+        check(LATENCY-1, 0, 0, NONE);
+        check(N, 0, 0, MINUS);
+        check(1, 0, 0, NONE);
+        consume(NONE);
+        $display("PASS: switch markers in both modes, debounce, startup, latest wins, consume and timeout");
         $finish;
     end
 endmodule

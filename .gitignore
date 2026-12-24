@@ -27,3 +27,6 @@ vivado*.str
 *.dcp
 *.bit
 *.ltx
+
+# Rust 控制台工具构建产物
+tools/fpga-console/target/

@@ -10,8 +10,8 @@ module tb_keypad;
     wire [4:0] press;
 
     keypad #(.DEBOUNCE_CYCLES(N)) dut (
-        .clk(clk), .sw_clear(sw_clear), .mode_changed(mode_changed), .buttons(buttons),
-        .clear(clear), .clear_held(clear_held), .press(press)
+        .clk(clk), .sw_clear(sw_clear), .inhibit(mode_changed), .buttons(buttons),
+        .clear(clear), .clear_held(clear_held), .press(press), .any_key()
     );
 
     always #5 clk = ~clk;

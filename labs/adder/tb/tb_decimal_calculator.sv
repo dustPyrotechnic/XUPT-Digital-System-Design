@@ -13,7 +13,7 @@ module tb_decimal_calculator;
     wire [1:0] pending;
     wire [6:0] cursor;
 
-    decimal_calculator dut (.*);
+    calculator dut (.decimal_mode(1'b1), .*);
     always #5 clk = ~clk;
 
     task automatic check(input [27:0] bcd, input bit sign,

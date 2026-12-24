@@ -1,109 +1,98 @@
 `timescale 1ns/1ps
 
 module tb_calculator;
-    localparam [3:0] IDLE = 4'b0000, ZERO = 4'b0001, ONE = 4'b0010,
-                     PLUS = 4'b0100, EQUALS = 4'b1000;
-    reg clk = 0;
-    reg clear = 0;
-    reg [3:0] press = IDLE;
-    wire [7:0] value;
-    wire carry, add_pending;
-    integer a, b;
+    localparam [4:0] LEFT = 1, RIGHT = 2, UP = 4, CENTER = 8, DOWN = 16;
+    localparam [1:0] EQ = 0, PLUS = 1, MINUS = 2;
+    reg clk = 0, clear = 0;
+    reg [4:0] press = 0;
+    reg [1:0] marker = EQ;
+    wire [27:0] digits;
+    wire [6:0] cursor;
+    wire [1:0] pending;
+    wire negative, overflow;
 
-    calculator dut (.clk(clk), .clear(clear), .press(press), .value(value),
-                    .carry(carry), .add_pending(add_pending));
+    calculator dut (.decimal_mode(1'b0), .*);
     always #5 clk = ~clk;
 
-    // 下降沿换键，下一下降沿检查已稳定的进位灯和数值。
-    task step(input [3:0] key, input [8:0] expected);
-        press = key;
+    function automatic [27:0] as_digits(input [6:0] number);
+        for (int i = 0; i < 7; i++) as_digits[4*i +: 4] = {3'b0, number[i]};
+    endfunction
+
+    task automatic key(input [4:0] button);
+        press = button;
         @(negedge clk);
-        if ({carry, value} !== expected)
-            $fatal(1, "t=%0t a=%0d b=%0d clear=%b key=%b expected=%b got=%b",
-                   $time, a, b, clear, key, expected, {carry, value});
+        press = 0;
     endtask
 
-    task enter_byte(input [7:0] number, input sticky);
-        integer i;
-        for (i = 7; i >= 0; i = i - 1)
-            step(number[i] ? ONE : ZERO, {sticky, number >> i});
+    task automatic center(input [1:0] op);
+        marker = op;
+        key(CENTER);
+        marker = EQ;
+        repeat (8) @(negedge clk);
+        if (pending !== op) $fatal(1, "wrong stored operator: %b, expected %b", pending, op);
+    endtask
+
+    // 从个位开始，包含零在内的每个新操作数都通过实际选位操作输入。
+    task automatic enter_number(input [6:0] number);
+        for (int i = 0; i < 7; i++) begin
+            if (i != 0) key(LEFT);
+            if (number[i]) key(UP);
+        end
+        if (digits !== as_digits(number) || negative || cursor !== 7'b1000000)
+            $fatal(1, "enter %b: digits=%h sign=%b cursor=%b", number, digits, negative, cursor);
+    endtask
+
+    task automatic check_result(input integer expected, input bit previous_overflow = 0);
+        integer magnitude;
+        bit sign, ov;
+        magnitude = expected < 0 ? -expected : expected;
+        sign = expected < 0 && magnitude % 128 != 0;
+        ov = previous_overflow || magnitude >= 128;
+        if ({digits, negative, overflow, cursor} !== {as_digits(magnitude[6:0]), sign, ov, 7'b0})
+            $fatal(1, "expected %0d, got %h sign=%b overflow=%b cursor=%b", expected, digits, negative, overflow, cursor);
     endtask
 
     initial begin
-        #1;
-        if ({carry, value} !== 9'd0) $fatal(1, "nonzero power-up display");
         @(negedge clk);
-        step(PLUS, 0);
-        step(EQUALS, 0);
+        // 两个方向在二进制中都只翻转当前位，首尾循环。
+        for (int i = 0; i < 7; i++) begin
+            key(DOWN);
+            if (digits !== as_digits(7'd1 << i) || cursor !== (7'd1 << i)) $fatal(1, "0 -> 1 at %0d", i);
+            key(DOWN);
+            if (digits !== 0) $fatal(1, "1 -> 0 at %0d", i);
+            key(UP); key(UP);
+            if (digits !== 0) $fatal(1, "up did not wrap at %0d", i);
+            key(LEFT);
+        end
+        if (cursor !== 1) $fatal(1, "left wrap");
+        key(RIGHT);
+        if (cursor !== 7'b1000000) $fatal(1, "right wrap");
+        key(LEFT);
 
-        // 101 + 11 = 1000；空闲和重复运算符不能重复累加。
-        step(ONE, 1);
-        step(ZERO, 2);
-        step(IDLE, 2);
-        step(ONE, 5);
-        step(PLUS, 5);
-        step(IDLE, 5);
-        step(PLUS, 5);
-        step(ONE, 1);
-        step(ONE, 3);
-        step(EQUALS, 8);
-        step(EQUALS, 8);
-        step(IDLE, 8);
+        // 连算、结果续算、负溢出到零、粘滞溢出和重新输入。
+        enter_number(3); center(MINUS); enter_number(5); center(PLUS);
+        enter_number(4); center(EQ); check_result(2);
+        center(EQ); check_result(2);
+        center(MINUS); enter_number(127); center(EQ); check_result(-125);
+        center(MINUS); enter_number(3); center(EQ); check_result(-128);
+        center(PLUS); enter_number(1); center(EQ); check_result(1, 1);
+        enter_number(1); center(EQ); check_result(1);
 
-        // 结果后输入数字重开：1 + 0 + 1 = 10。
-        step(ONE, 1);
-        step(PLUS, 1);
-        step(ZERO, 0);
-        step(PLUS, 1);
-        step(ONE, 1);
-        step(EQUALS, 2);
+        // 清零打断尚未完成的逐位运算，不允许旧进位稍后写回。
+        center(PLUS); enter_number(127); key(CENTER);
+        repeat (3) @(negedge clk);
+        clear = 1; key(UP); clear = 0;
+        repeat (9) @(negedge clk);
+        if ({digits, negative, overflow, cursor, pending} !== {28'd0, 2'b00, 7'd1, EQ})
+            $fatal(1, "clear did not cancel operation");
 
-        // 前导零也占位，第九位及后续输入无效；单数可直接结算。
-        enter_byte(8'h01, 0);
-        step(ONE, 1);
-        step(ZERO, 1);
-        step(EQUALS, 1);
-
-        // 255 + 1 + 2 = 2（进位）；续算 + 1 = 3 仍保留进位。
-        enter_byte(255, 0);
-        step(PLUS, 255);
-        step(ONE, 1);
-        step(PLUS, 9'h100);
-        if (add_pending !== 1) $fatal(1, "zero subtotal still expects an addend");
-        step(ONE, 9'h101);
-        step(ZERO, 9'h102);
-        step(EQUALS, 9'h102);
-        step(PLUS, 9'h102);
-        step(ONE, 9'h101);
-        step(EQUALS, 9'h103);
-
-        // 加号后直接结算保留小计，下次输入应开始新算式。
-        step(PLUS, 9'h103);
-        step(EQUALS, 9'h103);
-        if (add_pending !== 0) $fatal(1, "equals left a pending addition");
-        step(ONE, 1);
-        step(EQUALS, 1);
-
-        // 清零优先，松开后不能带入旧小计或被屏蔽的数字。
-        step(PLUS, 1);
-        step(ONE, 1);
-        clear = 1;
-        step(EQUALS, 0);
-        step(ONE, 0);
-        clear = 0;
-        step(ONE, 1);
-        step(EQUALS, 1);
-
-        // 穷举全部八位数对。每轮从上轮结果直接输入，检查进位随新式子清除。
-        for (a = 0; a < 256; a = a + 1) begin
-            for (b = 0; b < 256; b = b + 1) begin
-                enter_byte(a, 0);
-                step(PLUS, a);
-                enter_byte(b, 0);
-                step(EQUALS, a + b);
+        for (int a = 0; a < 128; a++) begin
+            for (int b = 0; b < 128; b++) begin
+                enter_number(a); center(PLUS); enter_number(b); center(EQ); check_result(a + b);
+                enter_number(a); center(MINUS); enter_number(b); center(EQ); check_result(a - b);
             end
         end
-        $display("PASS: calculator sequences and all 65536 unsigned byte pairs");
+        $display("PASS: binary editing, chaining, clear and all 16384 input pairs for both addition and subtraction");
         $finish;
     end
 endmodule

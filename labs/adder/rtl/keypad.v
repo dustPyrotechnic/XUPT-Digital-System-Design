@@ -5,9 +5,9 @@ module keypad #(
 ) (
     input  wire       clk,
     input  wire       sw_clear,
-    input  wire       mode_changed,
+    input  wire       inhibit,
     input  wire [4:0] buttons,
-    output wire       clear, clear_held,
+    output wire       clear, clear_held, any_key,
     output wire [4:0] press
 );
     (* ASYNC_REG = "TRUE" *) reg [5:0] sync_meta, sync_data;
@@ -34,7 +34,8 @@ module keypad #(
     wire multiple = |(keys & (keys - 5'd1));
     wire switched = (previous != 0) && (previous != keys);
     assign clear_held = sync_data[5];
-    assign clear = clear_held || mode_changed;
+    assign any_key = |keys;
+    assign clear = clear_held || inhibit;
     // 清空或换模式的同一拍也要屏蔽刚产生的脉冲。
     assign press = clear ? 5'b0 : pulse;
 

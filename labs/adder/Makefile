@@ -1,14 +1,14 @@
-# Nexys 4 DDR：make verify | make wave | make bit | make flash（仅 SRAM）
+# Nexys 4 DDR：make verify | make wave | make bit | make flash（SRAM）| make flash-qspi（固化）
 OPENXC7 ?= $(HOME)/.local/opt/openxc7-2026-12-20
 PART := xc7a100tcsg324-1
 BOARD := nexys_a7_100
 DB := $(OPENXC7)/share/nextpnr/external/prjxray-db/artix7
 RTL := $(wildcard rtl/*.v)
 XDC := xdc/nexys4ddr.xdc
-CASES := keypad calculator switch_control decimal_calculator top
+CASES := keypad calculator switch_control decimal_calculator startup top
 
 .DELETE_ON_ERROR:
-.PHONY: verify lint sim wave bit flash
+.PHONY: verify lint sim wave bit flash flash-qspi
 
 verify: lint sim
 
@@ -43,7 +43,11 @@ build/top.fasm: build/top.json $(XDC)
 build/top.bit: build/top.fasm
 	"$(OPENXC7)/bin/fasm2frames" --part $(PART) --db-root "$(DB)" $< > build/top.frames
 	"$(OPENXC7)/bin/xc7frames2bit" --part_file "$(DB)/$(PART)/part.yaml" \
-		--part_name $(PART) --frm_file build/top.frames --output_file $@
+		--part_name $(PART) --frm_file build/top.frames --spi_buswidth 4 --configrate 22 --output_file $@
 
 flash: bit
 	bash scripts/load.sh $(BOARD) build/top.bit
+
+# 备份并固化到板载 QSPI Flash
+flash-qspi: bit
+	bash ../../scripts/flash-qspi.sh "$(BOARD)" build/top.bit
