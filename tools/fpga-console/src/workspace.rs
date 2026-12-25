@@ -39,6 +39,65 @@ fn find_labs_ancestor(start: &Path) -> Option<PathBuf> {
     None
 }
 
+pub(crate) fn validate_lab_name(name: &str) -> Result<(), &'static str> {
+    if name.is_empty() {
+        return Err("请输入工程名称");
+    }
+    if name.len() > 255 || name.chars().count() > 64 {
+        return Err("工程名称最多 64 个字符、255 字节");
+    }
+    if name.starts_with('-') {
+        return Err("工程名称不能以短横线开头");
+    }
+    if !name.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '-')) {
+        return Err("工程名称只能包含中文、字母、数字、下划线和短横线");
+    }
+    Ok(())
+}
+
+const STARTER_FILES: &[(&str, &str)] = &[
+    ("Makefile", include_str!("../../../templates/Makefile")),
+    ("rtl/top.v", include_str!("../../../templates/rtl/top.v")),
+    ("tb/tb_top.sv", include_str!("../../../templates/tb/tb_top.sv")),
+    ("xdc/nexys4ddr.xdc", include_str!("../../../templates/xdc/nexys4ddr.xdc")),
+    ("scripts/build.tcl", include_str!("../../../templates/build.tcl")),
+    ("scripts/load.sh", include_str!("../../../labs/adder/scripts/load.sh")),
+    ("scripts/flash-qspi.sh", include_str!("../../../scripts/flash-qspi.sh")),
+];
+
+pub(crate) fn create_lab(root: &Path, name: &str) -> Result<(), String> {
+    use std::io::{ErrorKind, Write};
+
+    validate_lab_name(name)?;
+    let labs = root.join("labs");
+    match labs.symlink_metadata() {
+        Ok(meta) if meta.is_symlink() => return Err("labs 不能是符号链接".into()),
+        Ok(meta) if !meta.is_dir() => return Err("labs 不是目录".into()),
+        Ok(_) => {}
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            fs::create_dir(&labs).map_err(|e| format!("无法创建 labs：{e}"))?;
+        }
+        Err(e) => return Err(format!("无法访问 labs：{e}")),
+    }
+
+    let lab = labs.join(name);
+    fs::create_dir(&lab).map_err(|e| match e.kind() {
+        ErrorKind::AlreadyExists => format!("labs/{name} 已存在"),
+        _ => format!("无法创建工程：{e}"),
+    })?;
+
+    // Never recursively remove a visible lab on failure: it may now contain user files.
+    for dir in ["rtl", "tb", "xdc", "scripts", "build"] {
+        fs::create_dir(lab.join(dir)).map_err(|e| format!("工程未建完，无法创建 {dir}：{e}"))?;
+    }
+    for &(path, content) in STARTER_FILES {
+        fs::File::create_new(lab.join(path))
+            .and_then(|mut file| file.write_all(content.as_bytes()))
+            .map_err(|e| format!("工程未建完，无法写入 {path}：{e}"))?;
+    }
+    Ok(())
+}
+
 /// Scan `<workspace_root>/labs/` for lab subdirectories, sorted alphabetically by name.
 pub fn scan_labs(workspace_root: &Path) -> Vec<LabInfo> {
     let labs_dir = workspace_root.join("labs");
@@ -713,7 +772,7 @@ pub fn parse_log_file_reference(line: &str) -> Option<(String, usize)> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::time::Duration;
 
@@ -1040,6 +1099,107 @@ index 0:
             format_relative_time(now - Duration::from_secs(3 * 86_400)),
             "3 天前"
         );
+    }
+
+    pub(crate) struct TestWorkspace(pub(crate) PathBuf);
+
+    impl TestWorkspace {
+        pub(crate) fn new() -> Self {
+            use std::sync::atomic::{AtomicUsize, Ordering};
+
+            static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
+            let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+            let root = std::env::temp_dir().join(format!("fpga-console-{}-{id}", std::process::id()));
+            fs::create_dir(&root).unwrap();
+            Self(root)
+        }
+    }
+
+    impl Drop for TestWorkspace {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn create_lab_is_discoverable_in_an_empty_workspace() {
+        let root = TestWorkspace::new();
+        let name = "实验_1-LED";
+        create_lab(&root.0, name).unwrap();
+
+        let labs = scan_labs(&root.0);
+        assert_eq!(labs.len(), 1);
+        let lab = &labs[0];
+        assert_eq!(lab.name, name);
+        assert!(lab.path.join("build").is_dir());
+        for target in ["lint", "sim", "wave", "bit", "flash", "flash-qspi"] {
+            assert!(lab.has_target(target), "missing {target}");
+        }
+        let files = scan_lab_files(&lab.path);
+        for path in [
+            "Makefile",
+            "rtl/top.v",
+            "tb/tb_top.sv",
+            "xdc/nexys4ddr.xdc",
+            "scripts/build.tcl",
+            "scripts/load.sh",
+            "scripts/flash-qspi.sh",
+        ] {
+            assert!(files.iter().any(|f| f.rel_path == path && f.size_bytes > 0), "{path}");
+        }
+    }
+
+    #[test]
+    fn create_lab_preserves_existing_entries() {
+        let root = TestWorkspace::new();
+        let labs = root.0.join("labs");
+        create_lab(&root.0, "demo").unwrap();
+        let top = labs.join("demo/rtl/top.v");
+        fs::write(&top, "my design").unwrap();
+        assert!(create_lab(&root.0, "demo").is_err());
+        assert_eq!(fs::read_to_string(top).unwrap(), "my design");
+
+        fs::create_dir(labs.join("empty")).unwrap();
+        assert!(create_lab(&root.0, "empty").is_err());
+        assert!(fs::read_dir(labs.join("empty")).unwrap().next().is_none());
+        fs::write(labs.join("notes"), "keep").unwrap();
+        assert!(create_lab(&root.0, "notes").is_err());
+        assert_eq!(fs::read_to_string(labs.join("notes")).unwrap(), "keep");
+    }
+
+    #[test]
+    fn create_lab_rejects_invalid_names_before_writing() {
+        let root = TestWorkspace::new();
+        for name in [
+            "", ".", "..", ".hidden", "../escape", "a/b", "a\\b", "-flag", " a", "a ", "a b",
+            "a\tb", "a\nb", "a;b", "a.b",
+        ] {
+            assert!(create_lab(&root.0, name).is_err(), "{name:?}");
+        }
+        assert!(validate_lab_name(&"测".repeat(64)).is_ok());
+        assert!(create_lab(&root.0, &"测".repeat(65)).is_err());
+        assert!(fs::read_dir(&root.0).unwrap().next().is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn create_lab_rejects_symlinks() {
+        use std::os::unix::fs::symlink;
+
+        let root = TestWorkspace::new();
+        let labs = root.0.join("labs");
+        let other = root.0.join("other");
+        fs::create_dir(&other).unwrap();
+        symlink(&other, &labs).unwrap();
+        assert!(create_lab(&root.0, "demo").is_err());
+        assert!(labs.is_symlink());
+        fs::remove_file(&labs).unwrap();
+
+        fs::create_dir(&labs).unwrap();
+        symlink(&other, labs.join("demo")).unwrap();
+        assert!(create_lab(&root.0, "demo").is_err());
+        assert!(labs.join("demo").is_symlink());
+        assert!(fs::read_dir(other).unwrap().next().is_none());
     }
 
     #[test]

@@ -15,9 +15,11 @@ labs/<实验名>/
 ├── xdc/            # 管脚/时序约束，如 nexys4ddr.xdc（只保留用到的行，并取消注释）
 ├── scripts/        # 需要 Vivado 时从 templates/ 复制 build.tcl
 ├── build/          # 生成物：.vvp、.vcd、.bit、报告（可随时删除）
-├── Makefile        # 参考 labs/board_test/Makefile；templates/Makefile 不含位流构建规则
+├── Makefile        # templates/Makefile 支持检查、仿真、波形、位流构建和烧录
 └── README.md       # 实验目标、端口说明、验证结果（可选）
 ```
+
+在 FPGA Console 中按 `⌘N`，输入工程名即可创建上述目录。新工程带 SW0 控制 LED0 的最小示例、测试平台、引脚约束和烧录脚本。先运行 `make lint sim`，再用 `make bit` 构建位流。
 
 不要把 Vivado 自动生成的 `.cache/`、`.runs/`、`.sim/`、`.hw/` 目录当作源码保存或同步。
 

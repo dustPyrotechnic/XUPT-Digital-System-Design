@@ -22,7 +22,10 @@ use crate::widgets::{
     action_button, animated_progress_bar, chip_button, confirm_modal, metric_card,
     segmented_control, status_badge, status_dot, ActionButtonConfig, ButtonTone,
 };
-use crate::workspace::{format_relative_time, parse_log_file_reference, refresh_lab, scan_labs};
+use crate::workspace::{
+    create_lab, format_relative_time, parse_log_file_reference, refresh_lab, scan_labs,
+    validate_lab_name,
+};
 
 const MAX_LOG_LINES: usize = 20_000;
 const BOARD_NAME: &str = "nexys_a7_100";
@@ -54,6 +57,13 @@ struct PendingConfirm {
     danger: bool,
 }
 
+#[derive(Default)]
+struct NewLab {
+    name: String,
+    error: Option<String>,
+    focused: bool,
+}
+
 #[derive(Debug, Clone)]
 struct ToastMessage {
     text: String,
@@ -78,6 +88,8 @@ pub struct FpgaConsoleApp {
     log_search: String,
     auto_scroll: bool,
 
+    new_lab: Option<NewLab>,
+    reveal_selection: bool,
     pending_confirm: Option<PendingConfirm>,
     confirm_anim: f32,
 
@@ -123,6 +135,8 @@ impl FpgaConsoleApp {
             log_filter: LogFilter::All,
             log_search: String::new(),
             auto_scroll: true,
+            new_lab: None,
+            reveal_selection: false,
             pending_confirm: None,
             confirm_anim: 0.0,
             motion: MotionTracker::new(),
@@ -408,7 +422,15 @@ impl FpgaConsoleApp {
     }
 
     fn handle_shortcuts(&mut self, ctx: &egui::Context) {
-        if self.pending_confirm.is_some() {
+        if self.pending_confirm.is_some() || self.new_lab.is_some() {
+            return;
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::N)) {
+            if self.runner.is_busy() {
+                self.push_toast("请等待当前任务结束后再新建工程", PALETTE.warn);
+            } else {
+                self.new_lab = Some(NewLab::default());
+            }
             return;
         }
 
@@ -593,16 +615,29 @@ impl FpgaConsoleApp {
                 // Section header.
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("实验工程")
+                        RichText::new(format!("实验工程 · {}", self.labs.len()))
                             .font(font_medium(11.5))
                             .color(PALETTE.text_muted),
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(
-                            RichText::new(format!("{} 个", self.labs.len()))
-                                .font(FontId::new(11.5, FontFamily::Proportional))
-                                .color(PALETTE.text_muted),
-                        );
+                        if action_button(
+                            ui,
+                            "new_lab",
+                            ActionButtonConfig {
+                                label: "+ 新建工程",
+                                subtitle: None,
+                                tone: ButtonTone::Primary,
+                                enabled: active_task.is_none() && self.pending_confirm.is_none(),
+                                running: false,
+                                min_size: Vec2::new(88.0, 28.0),
+                            },
+                            &mut self.motion,
+                        )
+                        .on_hover_text("新建工程 (⌘N)")
+                        .clicked()
+                        {
+                            self.new_lab = Some(NewLab::default());
+                        }
                     });
                 });
                 ui.add_space(6.0);
@@ -664,13 +699,13 @@ impl FpgaConsoleApp {
                 .inner_margin(Margin::same(12))
                 .show(ui, |ui| {
                     ui.label(
-                        RichText::new("未在当前目录发现 labs/")
+                        RichText::new("当前工作区暂无实验工程")
                             .font(FontId::new(12.0, FontFamily::Proportional))
                             .color(PALETTE.text_secondary),
                     );
                     ui.add_space(4.0);
                     ui.label(
-                        RichText::new("点击上方“切换目录”选择课程根目录")
+                        RichText::new("点击「新建工程」开始，或切换到已有工作区。")
                             .font(FontId::new(11.0, FontFamily::Proportional))
                             .color(PALETTE.text_muted),
                     );
@@ -697,6 +732,10 @@ impl FpgaConsoleApp {
             Pos2::new(list_rect.left(), list_rect.top() + animated_idx * stride),
             Vec2::new(width, row_h),
         );
+        if self.reveal_selection {
+            ui.scroll_to_rect(pill_rect, None);
+            self.reveal_selection = false;
+        }
         let painter = ui.painter();
         painter.rect_filled(
             pill_rect,
@@ -925,7 +964,7 @@ impl FpgaConsoleApp {
             let Some(lab_snapshot) = self.current_lab().cloned() else {
                 ui.centered_and_justified(|ui| {
                     ui.label(
-                        RichText::new("请选择包含 labs/ 目录的数字系统课程设计工作区")
+                        RichText::new("按 ⌘N 新建工程，或选择包含 labs/ 目录的工作区")
                             .font(font_medium(15.0))
                             .color(PALETTE.text_secondary),
                     );
@@ -1695,7 +1734,115 @@ impl FpgaConsoleApp {
             .collect()
     }
 
+    fn render_new_lab(&mut self, ctx: &egui::Context) {
+        let Some(form) = &mut self.new_lab else {
+            return;
+        };
+        let mut submit = false;
+        let mut cancel = false;
+        let modal = egui::Modal::new(Id::new("new_lab_modal"))
+            .backdrop_color(Color32::from_black_alpha(158))
+            .frame(
+                Frame::default()
+                    .fill(PALETTE.bg_card)
+                    .stroke(Stroke::new(1.0_f32, PALETTE.stroke_strong))
+                    .corner_radius(CornerRadius::same(12))
+                    .inner_margin(Margin::same(22)),
+            )
+            .show(ctx, |ui| {
+                ui.set_width(384.0);
+                ui.label(RichText::new("新建工程").font(font_medium(18.0)));
+                ui.label(
+                    RichText::new("Nexys 4 DDR  ·  SW0 控制 LED0，含自检和引脚约束")
+                        .color(PALETTE.text_secondary),
+                );
+                ui.add_space(12.0);
+                ui.label("工程名称");
+                let edit = ui.add(
+                    TextEdit::singleline(&mut form.name)
+                        .hint_text("例如：led_test")
+                        .font(FontId::proportional(14.0))
+                        .margin(Margin::symmetric(10, 8))
+                        .desired_width(f32::INFINITY),
+                );
+                if !form.focused {
+                    edit.request_focus();
+                    form.focused = true;
+                }
+                if edit.changed() {
+                    form.error = None;
+                }
+                let name = form.name.trim();
+                let validation = validate_lab_name(name);
+                let error = form.error.as_deref().or_else(|| validation.err().filter(|_| !name.is_empty()));
+                if let Some(error) = error {
+                    ui.colored_label(PALETTE.danger, error);
+                } else {
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(format!("保存到 labs/{name}")).color(PALETTE.text_muted),
+                        )
+                        .truncate(),
+                    )
+                    .on_hover_ui(|ui| {
+                        ui.label(self.workspace_root.join("labs").join(name).display().to_string());
+                    });
+                }
+                ui.add_space(16.0);
+                let valid = validation.is_ok();
+                let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                if enter && !valid {
+                    edit.request_focus();
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let button = |label, tone, enabled| ActionButtonConfig {
+                        label,
+                        subtitle: None,
+                        tone,
+                        enabled,
+                        running: false,
+                        min_size: Vec2::new(82.0, 32.0),
+                    };
+                    submit = action_button(
+                        ui,
+                        "create_lab",
+                        button("创建", ButtonTone::Primary, valid),
+                        &mut self.motion,
+                    )
+                    .clicked() || (valid && enter);
+                    cancel = action_button(
+                        ui,
+                        "cancel_new_lab",
+                        button("取消", ButtonTone::Secondary, true),
+                        &mut self.motion,
+                    )
+                    .clicked();
+                });
+            });
+        if cancel || modal.should_close() {
+            self.new_lab = None;
+        } else if submit {
+            let name = form.name.trim();
+            if let Err(error) = create_lab(&self.workspace_root, name) {
+                form.error = Some(error);
+                form.focused = false;
+                return;
+            }
+            let name = name.to_owned();
+            self.new_lab = None;
+            self.labs = scan_labs(&self.workspace_root);
+            self.select_lab_by_name(&name);
+            self.reveal_selection = true;
+            self.set_main_view(MainView::Console);
+            self.logs.clear();
+            self.log_search.clear();
+            self.log_filter = LogFilter::All;
+            self.push_toast(format!("已创建工程「{name}」"), PALETTE.success);
+        }
+    }
+
     fn render_overlays(&mut self, ctx: &egui::Context) {
+        self.render_new_lab(ctx);
         // Confirmation modal for dangerous / destructive targets.
         if let Some(pending) = self.pending_confirm.clone() {
             if let Some(confirmed) = confirm_modal(
@@ -1816,6 +1963,59 @@ fn format_duration(d: Duration) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_lab_can_be_cancelled_and_only_selects_successful_creations() {
+        let root = crate::workspace::tests::TestWorkspace::new();
+        let ctx = egui::Context::default();
+        crate::theme::install_fonts_and_style(&ctx);
+        let mut app = FpgaConsoleApp::new(root.0.clone(), ctx.clone());
+        let frame = |app: &mut FpgaConsoleApp, events| {
+            let input = egui::RawInput {
+                events,
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(920.0, 600.0))),
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| {
+                app.handle_shortcuts(ctx);
+                app.render_sidebar(ctx, None);
+                app.render_overlays(ctx);
+            });
+        };
+        let key = |key, modifiers| egui::Event::Key {
+            key,
+            modifiers,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+        };
+        let open = |app: &mut FpgaConsoleApp| {
+            frame(app, vec![key(Key::N, Modifiers::COMMAND)]);
+            frame(app, vec![]);
+        };
+        let enter = |app: &mut FpgaConsoleApp, name: &str| {
+            frame(app, vec![egui::Event::Text(name.into())]);
+            frame(app, vec![key(Key::Enter, Modifiers::NONE)]);
+        };
+
+        open(&mut app);
+        frame(&mut app, vec![egui::Event::Text("discard".into())]);
+        frame(&mut app, vec![key(Key::Escape, Modifiers::NONE)]);
+        assert!(app.new_lab.is_none() && !root.0.join("labs").exists());
+
+        open(&mut app);
+        enter(&mut app, "demo");
+        assert_eq!(app.current_lab().unwrap().name, "demo");
+        assert_eq!(app.code_viewer.current_rel_path(), Some("rtl/top.v"));
+        open(&mut app);
+        enter(&mut app, "实验2");
+        assert_eq!(app.current_lab().unwrap().name, "实验2");
+        open(&mut app);
+        enter(&mut app, "demo");
+        assert!(app.new_lab.as_ref().unwrap().error.is_some());
+        assert_eq!(app.current_lab().unwrap().name, "实验2");
+        assert_eq!(app.labs.len(), 2);
+    }
 
     #[test]
     fn qspi_requires_confirmation_and_escape_never_runs_make() {

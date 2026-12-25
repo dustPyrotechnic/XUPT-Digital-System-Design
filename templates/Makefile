@@ -1,13 +1,15 @@
-# Mac 本机仿真 / 检查 / 烧录模板
-# 用法：复制到实验目录根部（与 rtl/ tb/ xdc/ 同级），按需修改 TOP / TB。
-# 目标：make lint | make sim | make wave | make flash | make clean
+# Nexys 4 DDR：make lint sim | make wave | make bit | make flash（SRAM）
 
 TOP      ?= top
 TB       ?= tb_$(TOP)
 RTL_DIR  ?= rtl
 TB_DIR   ?= tb
 BUILD    ?= build
-BOARD    ?= nexys_a7_100   # 本机 openFPGALoader 1.2.0 中 Nexys 4 DDR 的名称
+BOARD    ?= nexys_a7_100
+PART     := xc7a100tcsg324-1
+XDC      := xdc/nexys4ddr.xdc
+OPENXC7  ?= $(HOME)/.local/opt/openxc7-2026-12-20
+DB       := $(OPENXC7)/share/nextpnr/external/prjxray-db/artix7
 
 RTL      := $(wildcard $(RTL_DIR)/*.v) $(wildcard $(RTL_DIR)/*.sv)
 TB_SRC   := $(wildcard $(TB_DIR)/*.v) $(wildcard $(TB_DIR)/*.sv)
@@ -15,7 +17,8 @@ VVP      := $(BUILD)/$(TB).vvp
 VCD      := $(BUILD)/$(TB).vcd
 BIT      ?= $(BUILD)/$(TOP).bit
 
-.PHONY: all lint sim wave flash flash-qspi clean
+.PHONY: all lint sim wave bit flash flash-qspi clean
+.DELETE_ON_ERROR:
 
 all: lint sim
 
@@ -34,13 +37,26 @@ $(VVP): $(RTL) $(TB_SRC) | $(BUILD)
 wave: sim
 	surfer $(VCD)
 
-# 临时烧写到 SRAM（需要开发板已连接，且已有 .bit）
-flash:
-	openFPGALoader -b $(BOARD) $(BIT)
+bit: $(BUILD)/$(TOP).bit
 
-# 固化到板载 QSPI Flash（断电不丢）
-flash-qspi:
-	openFPGALoader -b $(BOARD) -f $(BIT)
+$(BUILD)/$(TOP).bit: $(RTL) $(XDC) Makefile | $(BUILD)
+	"$(OPENXC7)/oss-cad-suite/bin/yosys" -ql $(BUILD)/yosys.log \
+		-p 'synth_xilinx -arch xc7 -flatten -top $(TOP); write_json $(BUILD)/$(TOP).json' $(RTL)
+	"$(OPENXC7)/bin/nextpnr-xilinx" --device $(PART) --freq 100 \
+		--json $(BUILD)/$(TOP).json -o xdc=$(XDC) -o fasm=$(BUILD)/$(TOP).fasm \
+		--report $(BUILD)/report.json --log $(BUILD)/nextpnr.log
+	"$(OPENXC7)/bin/fasm2frames" --part $(PART) --db-root "$(DB)" \
+		$(BUILD)/$(TOP).fasm > $(BUILD)/$(TOP).frames
+	"$(OPENXC7)/bin/xc7frames2bit" --part_file "$(DB)/$(PART)/part.yaml" \
+		--part_name $(PART) --frm_file $(BUILD)/$(TOP).frames --output_file $@
+
+# 临时烧写到 SRAM 并回读启动状态
+flash: $(BIT) | $(BUILD)
+	bash scripts/load.sh "$(BOARD)" "$(BIT)"
+
+# 备份并固化到板载 QSPI Flash（断电不丢）
+flash-qspi: $(BIT)
+	bash scripts/flash-qspi.sh "$(BOARD)" "$(BIT)"
 
 $(BUILD):
 	mkdir -p $(BUILD)
