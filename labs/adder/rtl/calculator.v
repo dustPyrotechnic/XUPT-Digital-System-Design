@@ -5,96 +5,112 @@ module calculator (
     input  wire        clear,
     input  wire        decimal_mode,
     input  wire [4:0]  press,
-    input  wire [1:0]  marker,
+    input  wire [3:0]  marker,
+    input  wire [7:0]  edit_key,
+    output wire [35:0] subtotal,
+    output reg         launch,
+    output reg  [3:0]  active_op,
+    output wire        commit_result, trace_valid,
+    output wire [63:0] trace_data,
     output wire [27:0] digits,
     output wire        negative,
+    output wire [6:0]  point,
     output reg  [6:0]  cursor,
-    output reg  [1:0]  pending,
-    output reg         overflow
+    output reg  [3:0]  pending,
+    output reg         overflow, divide_by_zero, busy
 );
-    localparam [1:0] EQUAL = 2'b00, MINUS = 2'b10;
+    localparam [3:0] EQUAL = 0, DIV = 8;
     localparam [6:0] UNITS = 7'b0000001;
 
-    reg [27:0] entry, subtotal, operand;
-    reg subtotal_neg;
-    reg [3:0] steps;
-    reg subtract, swap, carry;
-
+    reg [27:0] entry;
     wire showing_result = (cursor == 0);
-    assign digits = showing_result ? subtotal : entry;
-    assign negative = showing_result && subtotal_neg;
+    wire zero_divisor = pending == DIV && entry == 0;
+    wire [55:0] leading;
+    wire subtotal_neg, math_overflow, math_done;
+    wire [27:0] rounded;
+    wire [6:0] result_point;
+    wire display_overflow, display_done;
 
-    // 两种进制都按每位四比特存储，大小比较、移位和符号处理可共用。
-    wire [3:0] radix = decimal_mode ? 4'd10 : 4'd2;
-    wire [3:0] last_digit = radix - 1'b1;
+    fixed_math arithmetic (
+        .clk(clk), .clear(clear), .decimal_mode(decimal_mode), .start(launch),
+        .op(active_op), .entry(entry), .leading(leading), .negative(subtotal_neg),
+        .overflow(math_overflow), .done(math_done),
+        .trace_valid(trace_valid), .trace_data(trace_data)
+    );
+    result_display formatter (
+        .clk(clk), .clear(clear), .decimal_mode(decimal_mode), .start(math_done),
+        .leading(leading), .digits(rounded), .point(result_point),
+        .overflow(display_overflow), .done(display_done)
+    );
 
-    // 同号加绝对值，异号用大数减小数，符号取绝对值较大者。
-    wire operand_neg = (pending == MINUS);
-    wire unlike = subtotal_neg ^ operand_neg;
-    wire smaller = (subtotal < entry);
-    wire [3:0] a = swap ? operand[3:0] : subtotal[3:0];
-    wire [3:0] b = swap ? subtotal[3:0] : operand[3:0];
-    wire [4:0] raw = subtract ? {1'b0, a} - {1'b0, b} - {4'b0, carry}
-                              : {1'b0, a} + {1'b0, b} + {4'b0, carry};
-    wire next_carry = subtract ? raw[4] : (raw >= {1'b0, radix});
-    wire [3:0] corrected = subtract ? raw[3:0] + radix : raw[3:0] - radix;
-    wire [3:0] digit = next_carry ? corrected : raw[3:0];
+    assign digits = showing_result ? rounded : entry;
+    assign point = showing_result ? result_point : 7'b0;
+    assign subtotal = {subtotal_neg && (rounded != 0), result_point, rounded};
+    assign negative = showing_result && subtotal[35];
+    assign commit_result = busy && display_done;
 
     // 结果后的首个方向键从空白输入、个位开始操作。
     wire [6:0] position = showing_result ? UNITS : cursor;
+    wire [3:0] last_digit = decimal_mode ? 4'd9 : 4'd1;
     integer i;
     initial begin
         entry = 0;
-        subtotal = 0;
-        operand = 0;
-        subtotal_neg = 0;
         pending = EQUAL;
-        steps = 0;
-        subtract = 0;
-        swap = 0;
-        carry = 0;
         cursor = UNITS;
         overflow = 0;
+        divide_by_zero = 0;
+        busy = 0;
+        launch = 0;
+        active_op = 0;
     end
 
     always @(posedge clk) begin
+        launch <= 0;
         if (clear) begin
             entry <= 0;
             cursor <= UNITS;
             overflow <= 0;
+            divide_by_zero <= 0;
             pending <= EQUAL;
-            steps <= 0;
-        end else if (steps > 1) begin
-            // 从个位开始，算出的数位从高端移回，七拍后恰好归位。
-            subtotal <= {digit, subtotal[27:4]};
-            operand <= {4'b0, operand[27:4]};
-            carry <= next_carry;
-            steps <= steps - 1'b1;
-        end else if (steps == 1) begin
-            // 最后一拍提交；大数减小数不会产生最终借位。
-            overflow <= overflow | carry;
-            subtotal_neg <= subtotal_neg && (subtotal != 0);
-            cursor <= (pending == EQUAL) ? 7'b0 : UNITS;
-            entry <= 0;
-            steps <= 0;
-        end else if (press[3]) begin
-            pending <= marker;
-            if (pending != EQUAL) begin
-                operand <= entry;
-                subtract <= unlike;
-                swap <= unlike && smaller;
-                subtotal_neg <= smaller ? operand_neg : subtotal_neg;
-                carry <= 0;
-                steps <= 8;
-            end else begin
-                if (!showing_result) begin
-                    subtotal <= entry;
-                    subtotal_neg <= 0;
-                end
+            busy <= 0;
+        end else if (busy) begin
+            // 计算期间保持原输入，直到数字和小数点可以同时提交。
+            if (display_done) begin
+                overflow <= overflow || math_overflow || display_overflow;
+                cursor <= (pending == EQUAL) ? 7'b0 : UNITS;
                 entry <= 0;
-                cursor <= (marker == EQUAL) ? 7'b0 : UNITS;
+                busy <= 0;
+            end
+        end else if (edit_key == 8'h08 || (edit_key >= "0" && edit_key <= "9")) begin
+            // 键盘按书写顺序追加，超过七位时不挤掉最高位。
+            if (edit_key == 8'h08) begin
+                entry <= {4'b0, entry[27:4]};
+                cursor <= UNITS;
+                divide_by_zero <= 0;
+                if (showing_result) overflow <= 0;
+            end else if ((decimal_mode || edit_key <= "1") && entry[27:24] == 0) begin
+                entry <= {entry[23:0], edit_key[3:0]};
+                cursor <= UNITS;
+                divide_by_zero <= 0;
+                if (showing_result) overflow <= 0;
+            end
+        end else if (press[3]) begin
+            if (zero_divisor) begin
+                // 暂不消费算式，允许直接改输除数。
+                divide_by_zero <= 1;
+            end else begin
+                pending <= marker;
+                if (showing_result)
+                    cursor <= (marker == EQUAL) ? 7'b0 : UNITS;
+                else begin
+                    // 先锁存操作，再同时启动运算、历史和回放，避免把输入译码扇出到整条数据通路。
+                    active_op <= pending;
+                    launch <= 1;
+                    busy <= 1;
+                end
             end
         end else if (|press) begin
+            divide_by_zero <= 0;
             if (showing_result)
                 overflow <= 0;
             if (press[0])

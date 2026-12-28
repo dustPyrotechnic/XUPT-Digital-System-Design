@@ -2,25 +2,32 @@
 
 module tb_decimal_calculator;
     localparam [4:0] LEFT = 1, RIGHT = 2, UP = 4, CENTER = 8, DOWN = 16;
-    localparam [1:0] EQ = 0, PLUS = 1, MINUS = 2;
+    localparam [3:0] EQ = 0, PLUS = 1, MINUS = 2, MUL = 4, DIV = 8;
 
     reg clk = 0;
     reg clear = 0;
     reg [4:0] press = 0;
-    reg [1:0] marker = EQ;
+    reg [3:0] marker = EQ;
     wire [27:0] digits;
     wire negative, overflow;
-    wire [1:0] pending;
+    wire [3:0] pending;
+    wire [6:0] point;
+    wire divide_by_zero, busy;
     wire [6:0] cursor;
 
-    calculator dut (.decimal_mode(1'b1), .*);
+    wire [35:0] subtotal;
+    wire commit_result, trace_valid, launch;
+    wire [3:0] active_op;
+    wire [63:0] trace_data;
+    calculator dut (.decimal_mode(1'b1), .edit_key(8'b0), .*);
     always #5 clk = ~clk;
 
     task automatic check(input [27:0] bcd, input bit sign,
-                         input [6:0] pos, input bit ov);
-        if ({digits, negative, cursor, overflow} !== {bcd, sign, pos, ov})
-            $fatal(1, "%0t: got %h sign=%b cursor=%b ov=%b, expected %h sign=%b cursor=%b ov=%b",
-                   $time, digits, negative, cursor, overflow, bcd, sign, pos, ov);
+                         input [6:0] pos, input bit ov, input [6:0] dp = 0);
+        if ({digits, negative, cursor, overflow, point, divide_by_zero} !==
+            {bcd, sign, pos, ov, dp, 1'b0})
+            $fatal(1, "%0t: got %h sign=%b cursor=%b ov=%b dp=%b div0=%b, expected %h sign=%b cursor=%b ov=%b dp=%b",
+                   $time, digits, negative, cursor, overflow, point, divide_by_zero, bcd, sign, pos, ov, dp);
     endtask
 
     // 下降沿驱动，标记只保持到中键被采样。
@@ -32,10 +39,16 @@ module tb_decimal_calculator;
         @(negedge clk);
     endtask
 
-    task automatic center(input [1:0] op);
+    task automatic center(input [3:0] op);
+        integer cycles;
         marker = op;
         key(CENTER);
-        repeat (15) @(negedge clk);
+        cycles = 0;
+        while (busy && cycles < 3500) begin
+            @(negedge clk);
+            cycles++;
+        end
+        if (busy !== 0) $fatal(1, "operation timed out");
         if (pending !== op) $fatal(1, "expected stored operation %b, got %b", op, pending);
     endtask
 
@@ -48,6 +61,14 @@ module tb_decimal_calculator;
         check(0, 0, 1, 0);
         repeat (16) @(negedge clk);
         check(0, 0, 1, 0);
+    endtask
+
+    task automatic number(input integer n);
+        do begin
+            repeat (n % 10) key(UP);
+            n = n / 10;
+            if (n) key(LEFT);
+        end while (n);
     endtask
 
     task automatic nines;
@@ -158,6 +179,49 @@ module tb_decimal_calculator;
         key(UP);
         center(EQ);
         check(1, 0, 0, 0);
+        number(1234); center(MUL); number(5678); center(EQ);
+        check(28'h7006652, 0, 0, 0);
+        center(MUL); number(0); center(EQ); check(0, 0, 0, 0);
+        nines(); center(MUL); nines(); center(EQ); check(1, 0, 0, 1);
+        number(2); center(PLUS); number(3); center(MUL); number(4); center(EQ);
+        check(28'h20, 0, 0, 0);
+
+        // 有限小数、循环小数、四舍五入和隐藏精度续算。
+        number(7); center(DIV); number(2); center(EQ); check(28'h35, 0, 0, 0, 2);
+        center(MUL); number(3); center(EQ); check(28'h105, 0, 0, 0, 2);
+        center(MINUS); number(11); center(EQ); check(5, 1, 0, 0, 2);
+        center(MUL); number(3); center(DIV); number(4); center(EQ); check(28'h375, 1, 0, 0, 8);
+        center(PLUS); number(1); center(EQ); check(28'h625, 0, 0, 0, 8);
+        number(1); center(DIV); number(3); center(EQ); check(28'h333333, 0, 0, 0, 64);
+        center(EQ); check(28'h333333, 0, 0, 0, 64);
+        center(MUL); number(3); center(EQ); check(1, 0, 0, 0);
+        number(2); center(DIV); number(3); center(EQ); check(28'h666667, 0, 0, 0, 64);
+        number(1); center(DIV); number(2000000); center(EQ); check(1, 0, 0, 0, 64);
+        center(MINUS); number(10); center(EQ); check(28'h10, 1, 0, 0);
+        number(1); center(DIV); number(2); center(PLUS); nines(); center(EQ);
+        check(0, 0, 0, 1);
+        number(1); center(DIV); nines(); center(EQ); check(0, 0, 0, 0);
+        center(MUL); number(1000000); center(EQ); check(1, 0, 0, 0, 2);
+        nines(); center(DIV); number(8); center(EQ); check(28'h1250000, 0, 0, 0);
+        nines(); center(DIV); nines(); center(EQ); check(1, 0, 0, 0);
+        nines(); center(DIV); number(1); center(EQ); check(28'h9999999, 0, 0, 0);
+
+        // 除零时不能消费下一运算符，也不能丢失被除数。
+        number(9); center(DIV); marker = PLUS; key(CENTER);
+        if ({divide_by_zero, pending, cursor, busy} !== {1'b1, DIV, 7'd1, 1'b0})
+            $fatal(1, "division by zero must allow correction");
+        key(UP); check(1, 0, 1, 0);
+        key(UP); center(EQ); check(28'h45, 0, 0, 0, 2);
+
+        nines(); center(MUL); nines(); key(CENTER);
+        repeat (40) @(negedge clk);
+        reset_calc();
+        nines(); center(DIV); number(1); key(CENTER);
+        repeat (40) @(negedge clk);
+        reset_calc();
+        repeat (1600) @(negedge clk);
+        check(0, 0, 1, 0);
+        if (busy !== 0 || pending !== EQ) $fatal(1, "clear failed to stop arithmetic");
         $display("PASS: decimal_calculator");
         $finish;
     end

@@ -5,10 +5,10 @@ BOARD := nexys_a7_100
 DB := $(OPENXC7)/share/nextpnr/external/prjxray-db/artix7
 RTL := $(wildcard rtl/*.v)
 XDC := xdc/nexys4ddr.xdc
-CASES := keypad calculator switch_control decimal_calculator startup top
+CASES := keypad calculator switch_control decimal_calculator startup top ps2_keyboard vga_scan terminal
 
 .DELETE_ON_ERROR:
-.PHONY: verify lint sim wave bit flash flash-qspi
+.PHONY: verify lint sim wave preview bit flash flash-qspi
 
 verify: lint sim
 
@@ -25,18 +25,22 @@ sim: | build
 wave: sim
 	surfer build/tb_top.vcd
 
+preview: | build
+	iverilog -g2012 -Wall -s tb_terminal -o build/tb_terminal.vvp $(RTL) tb/tb_terminal.sv
+	vvp build/tb_terminal.vvp +capture
+
 build:
 	mkdir -p build
 
 bit: build/top.bit
 	file $<
 
-build/top.json: $(RTL) Makefile | build
+build/top.json: $(RTL) rtl/zh_labels.vh rtl/hanzi.mem Makefile | build
 	"$(OPENXC7)/oss-cad-suite/bin/yosys" -ql build/yosys.log \
-		-p 'synth_xilinx -arch xc7 -top top -flatten; write_json $@' $(RTL)
+		-p 'synth_xilinx -arch xc7 -top top -flatten -dff; write_json $@' $(RTL)
 
 build/top.fasm: build/top.json $(XDC)
-	"$(OPENXC7)/bin/nextpnr-xilinx" --device $(PART) --freq 100 \
+	"$(OPENXC7)/bin/nextpnr-xilinx" --device $(PART) --freq 100 --seed 9 --placer-heap-timingweight 30 \
 		--json $< -o xdc=$(XDC) -o fasm=$@ --report build/report.json \
 		>build/nextpnr.log 2>&1 || { tail -50 build/nextpnr.log; exit 1; }
 

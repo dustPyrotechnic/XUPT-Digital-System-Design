@@ -17,6 +17,9 @@ module tb_startup;
             assign done[k] = checked;
             top #(.DEBOUNCE_CYCLES(20'd8), .SCAN_CYCLES(SLOT)) dut (
                 .CLK(clk), .SW0(1'b0), .SW15(1'b0), .SW14(1'b0), .SW13(1'b0),
+                .SW10(1'b0), .SW9(1'b0),
+                .PS2_CLK(1'b1), .PS2_DATA(1'b1),
+                .VGA_R(), .VGA_G(), .VGA_B(), .VGA_HS(), .VGA_VS(),
                 .BTNL(keys[0]), .BTNR(keys[1]), .BTNU(keys[2]), .BTNC(keys[3]), .BTND(keys[4]),
                 .LED(led), .SSEG_AN(an), .SSEG_CA(ca)
             );
@@ -42,6 +45,9 @@ module tb_startup;
     wire [15:0] led;
     top #(.DEBOUNCE_CYCLES(20'd8), .SCAN_CYCLES(SLOT)) normal (
         .CLK(clk), .SW0(1'b0), .SW15(1'b0), .SW14(1'b0), .SW13(1'b0),
+        .SW10(1'b0), .SW9(1'b0),
+        .PS2_CLK(1'b1), .PS2_DATA(1'b1),
+        .VGA_R(), .VGA_G(), .VGA_B(), .VGA_HS(), .VGA_VS(),
         .BTNL(1'b0), .BTNR(1'b0), .BTNU(1'b0), .BTNC(1'b0), .BTND(1'b0),
         .LED(led), .SSEG_AN(an), .SSEG_CA(ca)
     );

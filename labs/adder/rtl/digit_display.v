@@ -7,7 +7,7 @@ module digit_display #(
     input  wire        booting,
     output wire        next_frame,
     input  wire [31:0] symbols,
-    input  wire [7:0]  cursor,
+    input  wire [7:0]  cursor, point,
     output reg  [7:0]  an, ca
 );
     // 每位 1 ms。换段前后各消隐约 2 us，避免前一位残亮。
@@ -15,7 +15,7 @@ module digit_display #(
     reg [16:0] timer;
     reg [2:0] digit;
     reg [31:0] frame;
-    reg [7:0] frame_cursor;
+    reg [7:0] frame_cursor, frame_point;
     reg [7:0] blink_slots;
     reg blink_off;
 
@@ -50,6 +50,7 @@ module digit_display #(
         digit = 0;
         frame = 32'hffffffff;
         frame_cursor = 0;
+        frame_point = 0;
         blink_slots = 0;
         blink_off = 0;
         an = 8'hff;
@@ -75,11 +76,12 @@ module digit_display #(
             if (digit == 3'd7) begin
                 frame <= symbols;
                 frame_cursor <= cursor;
+                frame_point <= point;
             end
         end else begin
             timer <= timer + 1'b1;
             if (timer == SETTLE - 1'b1)
-                ca <= hide_digit ? 8'hff : {1'b1, glyph};
+                ca <= hide_digit ? 8'hff : {~frame_point[digit], glyph};
             if (timer == SETTLE + SETTLE - 1'b1)
                 an <= ~(8'h01 << digit);
         end

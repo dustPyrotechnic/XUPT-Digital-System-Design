@@ -8,15 +8,18 @@ module switch_control #(
     input wire sw_mode,
     input wire sw_plus,
     input wire sw_minus,
+    input wire sw_multiply,
+    input wire sw_divide,
     input wire clear,
     input wire center,
     output wire decimal_mode,
     output reg mode_changed,
-    output reg [1:0] marker
+    output reg [3:0] marker
 );
-    (* ASYNC_REG = "TRUE" *) reg [2:0] meta, synced;
+    localparam MODE = 4;
+    (* ASYNC_REG = "TRUE" *) reg [MODE:0] meta, synced;
     reg [2:0] discard;
-    wire [2:0] changed;
+    wire [MODE:0] changed;
     reg [26:0] remaining;
 
     initial begin
@@ -29,20 +32,20 @@ module switch_control #(
     end
 
     always @(posedge clk) begin
-        meta <= {sw_mode, sw_minus, sw_plus};
+        meta <= {sw_mode, sw_divide, sw_multiply, sw_minus, sw_plus};
         synced <= meta;
         // 上电先等两拍同步并采一次初值；清零或换模式后丢弃同步链内的旧样本。
         discard <= clear ? 3'b011 : (discard >> 1);
-        mode_changed <= changed[2];
+        mode_changed <= changed[MODE];
     end
 
     genvar i;
     generate
-        for (i = 0; i < 3; i = i + 1) begin : debounce
+        for (i = 0; i <= MODE; i = i + 1) begin : debounce
             reg level;
             reg [19:0] count;
-            wire baseline = (i != 2) && (clear || |discard);
-            if (i == 2) begin : mode_output
+            wire baseline = (i != MODE) && (clear || |discard);
+            if (i == MODE) begin : mode_output
                 assign decimal_mode = level;
             end
             assign changed[i] = !baseline && synced[i] != level &&
@@ -66,12 +69,14 @@ module switch_control #(
     endgenerate
 
     always @(posedge clk) begin
-        if (clear || changed[2]) begin
+        if (clear || changed[MODE]) begin
             marker <= 0;
             remaining <= 0;
-        end else if (changed[0] || changed[1]) begin
-            // 同拍加号优先；中键本拍消费旧值，新事件留给下一次。
-            marker <= changed[0] ? 2'b01 : 2'b10;
+        end else if (|changed[3:0]) begin
+            // 同拍按加、减、乘、除取一个；中键本拍消费旧值，新事件留给下一次。
+            marker <= changed[0] ? 4'b0001 :
+                      changed[1] ? 4'b0010 :
+                      changed[2] ? 4'b0100 : 4'b1000;
             remaining <= WINDOW_CYCLES;
         end else if (center || remaining == 1) begin
             marker <= 0;

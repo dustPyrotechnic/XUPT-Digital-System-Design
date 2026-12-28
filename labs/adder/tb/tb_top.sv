@@ -5,13 +5,16 @@ module tb_top;
     localparam integer HOLD = 12;
     localparam integer WINDOW = 256;
     localparam [4:0] LEFT = 1, RIGHT = 2, UP = 4, CENTER = 8, DOWN = 16;
-    reg clk = 0, sw0 = 0, sw15 = 0, sw14 = 0, sw13 = 0;
+    reg clk = 0, sw0 = 0, sw15 = 0, sw14 = 0, sw13 = 0, sw10 = 0, sw9 = 0;
     reg [4:0] keys = 0;
     wire [7:0] an, ca;
     wire [15:0] led;
 
     top #(.DEBOUNCE_CYCLES(20'd8), .SCAN_CYCLES(SLOT), .WINDOW_CYCLES(WINDOW)) dut (
         .CLK(clk), .SW0(sw0), .SW15(sw15), .SW14(sw14), .SW13(sw13),
+        .SW10(sw10), .SW9(sw9),
+        .PS2_CLK(1'b1), .PS2_DATA(1'b1),
+        .VGA_R(), .VGA_G(), .VGA_B(), .VGA_HS(), .VGA_VS(),
         .BTNL(keys[0]), .BTNR(keys[1]), .BTNU(keys[2]), .BTNC(keys[3]), .BTND(keys[4]),
         .LED(led), .SSEG_AN(an), .SSEG_CA(ca)
     );
@@ -22,15 +25,20 @@ module tb_top;
         repeat (HOLD) @(negedge clk);
         keys = 0;
         repeat (HOLD) @(negedge clk);
+        if (key == CENTER) begin
+            for (int n = 0; dut.busy && n < 3500; n++) @(negedge clk);
+            if (dut.busy !== 0) $fatal(1, "calculation timeout");
+        end
     endtask
 
-    task automatic check_stored(input [1:0] op);
-        if ({led[0], led[11], led[12]} !== {sw0, op})
-            $fatal(1, "SW0=%b stored=%b, LED0/11/12=%b%b%b", sw0, op, led[0], led[11], led[12]);
+    task automatic check_stored(input [3:0] op, input bit divide_by_zero = 0);
+        if ({led[0], led[5], led[6], led[7], led[11], led[12]} !== {sw0, divide_by_zero, op})
+            $fatal(1, "SW0=%b divide_by_zero=%b stored=%b, LED=%h", sw0, divide_by_zero, op, led);
     endtask
 
     // 每 8 个扫描时隙观察一次选中位，250 个时隙的半周期应占 31 或 32 帧。
-    task automatic check_frame(input [31:0] symbols, input [7:0] selected, input bit overflow);
+    task automatic check_frame(input [31:0] symbols, input [7:0] selected, input bit overflow,
+                               input [7:0] point = 0);
         localparam [79:0] GLYPHS = 80'h6f7f077d6d664f5b063f;
         time start_slot;
         reg [7:0] segments;
@@ -51,6 +59,7 @@ module tb_top;
                     4'hf: segments = 8'hff;
                     default: segments = ~GLYPHS[8*symbol +: 8];
                 endcase
+                segments[7] = ~point[i];
                 if (selected[i]) begin
                     // 选中位只能在完整数字和全灭之间切换，不能残留底段。
                     blank = (ca === 8'hff);
@@ -77,10 +86,10 @@ module tb_top;
         if (selected && edges < 2) $fatal(1, "cursor did not blink: %b", selected);
     endtask
 
-    task automatic check_marker(input [1:0] expected);
+    task automatic check_marker(input [3:0] expected);
         repeat (HOLD) @(negedge clk);
-        if ({led[13], led[14]} !== expected)
-            $fatal(1, "expected marker %b, LED13/14=%b%b", expected, led[13], led[14]);
+        if ({led[9], led[10], led[13], led[14]} !== expected)
+            $fatal(1, "expected marker %b, LED=%h", expected, led);
     endtask
 
     initial begin
@@ -211,8 +220,51 @@ module tb_top;
         tap(UP); tap(CENTER);
         check_frame(32'hfffffff0, 0, 1);
 
-        // 按住右键切回二进制：旧标记、进位和按键均不带入。
+        // 7 ÷ 0：保留被除数与除号，修正除数后再按等号得 3.5。
+        repeat (7) tap(UP);
+        sw9 = 1; check_marker(8);
+        tap(CENTER); check_marker(0); check_stored(8);
+        tap(CENTER); check_stored(8, 1);
+        check_frame(32'hfffffff0, 1, 0);
+        check_stored(8, 1);
+        tap(UP); check_stored(8);
+        tap(UP); tap(CENTER); check_stored(0);
+        check_frame(32'hffffff35, 0, 0, 8'h02);
+
+        // 0 - 1 = -1；除以 2 得 -0.5，负号应紧贴小数点所在的零。
+        tap(LEFT);
         sw13 = 1; check_marker(2);
+        tap(CENTER); tap(UP); tap(CENTER);
+        sw9 = 0; check_marker(8);
+        tap(CENTER); tap(UP); tap(UP); tap(CENTER);
+        check_frame(32'hfffffa05, 0, 0, 8'h02);
+        sw10 = 1; check_marker(4);
+        tap(CENTER); check_marker(0); check_stored(4);
+        repeat (6) tap(UP);
+        tap(CENTER); check_stored(0);
+        check_frame(32'hffffffa3, 0, 0);
+
+        // 1 ÷ 16 = 0.0625。扫描中途开始新输入，这一帧仍要显示带点的零。
+        tap(UP);
+        sw9 = 1; check_marker(8);
+        tap(CENTER); tap(LEFT); tap(UP); tap(RIGHT); repeat (6) tap(UP);
+        tap(CENTER);
+        check_frame(32'hfff00625, 0, 0, 8'h10);
+        tap(UP);
+        while (an !== 8'hef) @(negedge clk);
+        if (ca !== 8'h40) $fatal(1, "decimal point changed mid-frame");
+        check_frame(32'hfffffff1, 1, 0);
+
+        // 恢复溢出状态，验证切换模式会清空旧状态。
+        sw0 = 1; check_marker(0);
+        sw0 = 0; check_marker(0);
+        repeat (7) begin tap(DOWN); tap(LEFT); end
+        sw10 = 0; check_marker(4);
+        tap(CENTER); tap(UP); tap(UP); tap(CENTER);
+        check_frame(32'hf9999998, 0, 1);
+
+        // 按住右键切回二进制：旧标记、进位和按键均不带入。
+        sw13 = 0; check_marker(2);
         tap(CENTER); check_stored(2);
         sw14 = 1; check_marker(1);
         keys = RIGHT;
@@ -223,7 +275,13 @@ module tb_top;
         repeat (HOLD) @(negedge clk);
         tap(UP); tap(CENTER);
         check_frame(32'hfffffff1, 0, 0);
-        $display("PASS: shared controls, binary 101+11=1000 and 1000-1011=-11, decimal arithmetic, blink, sign, clear, overflow, LEDs and mode reset");
+        // 二进制 111 ÷ 10 = 11.1。
+        tap(UP); tap(LEFT); tap(UP); tap(LEFT); tap(UP);
+        sw9 = 0; check_marker(8);
+        tap(CENTER); check_stored(8);
+        tap(LEFT); tap(UP); tap(CENTER); check_stored(0);
+        check_frame(32'hfffff111, 0, 0, 8'h02);
+        $display("PASS: binary and decimal arithmetic, divide-by-zero recovery, blink, signed fractions, clear, overflow, LEDs and mode reset");
         $finish;
     end
 endmodule
