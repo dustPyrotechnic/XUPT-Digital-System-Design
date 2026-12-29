@@ -6,7 +6,7 @@ task start_division;
         value <= 0;
         remaining <= 16;
         subtract <= 1;
-        after_serial <= DIV_TRIAL;
+        after_serial <= DIV_CHECK;
         state <= DIV_SHIFT;
     end
 endtask
@@ -16,14 +16,14 @@ task shift_remainder;
         value <= {value[59:0], stream[63:60]};
         stream <= {stream[59:0], 4'b0};
         remaining <= remaining - 1'b1;
-        state <= DIV_TRIAL;
+        state <= DIV_CHECK;
     end
 endtask
 
 // 七位除数对应的余数落下一位后最多八位。每够减一次，当前商位加一。
 task trial_division;
     begin
-        if (value[31:0] >= operand[31:0]) begin
+        if (can_subtract) begin
             stream[3:0] <= stream[3:0] + 1'b1;
             state <= SERIAL;
         end else if (remaining == 0) begin

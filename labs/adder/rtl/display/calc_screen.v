@@ -25,6 +25,12 @@ module calc_screen (
     reg [1:0] warning;
     wire show_expression = cursor == 0 && last_was_math;
     wire digit_key = key >= "0" && key <= "9";
+    // 清零只使 count 失效。即使同拍提交，旧记录也不可见，不让 clear 驱动 416 位写使能。
+    always @(posedge clk) begin
+        if (commit_result && expression[31:28] != 0)
+            history <= {history[311:0], expression, subtotal};
+    end
+
     always @(posedge clk) begin
         // count 是历史移位缓存的有效长度，只有新提交的记录才能被选中。
         if (reset) begin
@@ -42,10 +48,7 @@ module calc_screen (
             if (launch) expression <= {subtotal, active_op, digits};
             if (commit_result) begin
                 last_was_math <= expression[31:28] != 0;
-                if (expression[31:28] != 0) begin
-                    history <= {history[311:0], expression, subtotal};
-                    if (count < 4) count <= count + 1'b1;
-                end
+                if (expression[31:28] != 0 && count < 4) count <= count + 1'b1;
             end
             if (key == 8'h13 && selection < count) selection <= selection + 1'b1;
             if (key == 8'h14 && selection != 0) selection <= selection - 1'b1;

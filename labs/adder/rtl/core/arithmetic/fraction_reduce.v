@@ -10,11 +10,15 @@ module fraction_reduce (
     output reg         overflow,
     output wire        done
 );
-    localparam [3:0] IDLE = 0, SCALE = 1, ACCUMULATE = 2, PREPARE = 3,
-                     ALIGN = 4, TRIAL = 5, NEXT = 6, FINISH = 7,
-                     ZERO = 8, SWAP = 9, LOAD_DEN = 10, COMPARE = 11, GROW = 12;
+    // 带上电初值的状态机不会自动重编码；独热码避免宽数据通路上的多级译码。
+    localparam [13:0] IDLE = 14'h001, SCALE = 14'h002, ACCUMULATE = 14'h004,
+                      PREPARE = 14'h008, ALIGN = 14'h010, TRIAL = 14'h020,
+                      NEXT = 14'h040, FINISH = 14'h080, ZERO = 14'h100,
+                      SWAP = 14'h200, LOAD_DEN = 14'h400, COMPARE = 14'h800,
+                      GROW = 14'h1000, STORE_DEN = 14'h2000;
     localparam [1:0] GCD = 0, REDUCE_DEN = 1, REDUCE_NUM = 2;
-    reg [3:0] state, digits_left, repeats;
+    reg [13:0] state;
+    reg [3:0] digits_left, repeats;
     reg [1:0] phase;
     reg [55:0] factors;
     reg [71:0] product, n, d, dividend, divisor_shift, quotient;
@@ -22,7 +26,7 @@ module fraction_reduce (
     reg [72:0] trial_result;
     wire [72:0] difference = {1'b0, dividend} - {1'b0, divisor_shift};
     wire fits = !difference[72];
-    assign done = state == FINISH;
+    assign done = |(state & FINISH);
 
     initial state = IDLE;
     always @(posedge clk) begin
@@ -52,8 +56,8 @@ module fraction_reduce (
             overflow <= 0;
         end else if (clear)
             state <= IDLE;
-        else case (state)
-            IDLE: if (start) begin
+        else (* parallel_case *) case (1'b1)
+            |(state & IDLE): if (start) begin
                 overflow <= 0;
                 n <= {24'b0, numerator};
                 d <= {24'b0, denominator};
@@ -63,20 +67,19 @@ module fraction_reduce (
                 state <= dividing ? SCALE : PREPARE;
             end
             // 依次计算余数和除数与原分母的乘积，输入仍为每数位四比特。
-            SCALE: begin
+            |(state & SCALE): begin
                 product <= (product << 1) + (decimal_mode ? product << 3 : 72'b0);
                 repeats <= factors[55:52];
                 factors <= {factors[51:0], 4'b0};
                 digits_left <= digits_left - 1'b1;
                 state <= ACCUMULATE;
             end
-            ACCUMULATE: begin
+            |(state & ACCUMULATE): begin
                 if (repeats != 0) begin
                     product <= product + d;
                     repeats <= repeats - 1'b1;
                 end else if (digits_left == 0) begin
-                    d <= product;
-                    state <= PREPARE;
+                    state <= STORE_DEN;
                 end else begin
                     if (digits_left == 7) begin
                         n <= product + n;
@@ -85,7 +88,11 @@ module fraction_reduce (
                     state <= SCALE;
                 end
             end
-            PREPARE: begin
+            |(state & STORE_DEN): begin
+                d <= product;
+                state <= PREPARE;
+            end
+            |(state & PREPARE): begin
                 phase <= GCD;
                 dividend <= d;
                 divisor_shift <= n;
@@ -93,20 +100,20 @@ module fraction_reduce (
                 quotient <= 0;
                 state <= n == 0 ? ZERO : ALIGN;
             end
-            ZERO: begin
+            |(state & ZERO): begin
                 reduced_num <= 0;
                 reduced_den <= 1;
                 state <= FINISH;
             end
             // 同一组移位试减电路先做辗转相除，再分别用最大公约数除分母、分子。
-            ALIGN: state <= fits && !divisor_shift[71] ? GROW : TRIAL;
-            GROW: begin
+            |(state & ALIGN): state <= fits && !divisor_shift[71] ? GROW : TRIAL;
+            |(state & GROW): begin
                 divisor_shift <= divisor_shift << 1;
                 shift <= shift + 1'b1;
                 state <= ALIGN;
             end
-            COMPARE: state <= TRIAL;
-            TRIAL: begin
+            |(state & COMPARE): state <= TRIAL;
+            |(state & TRIAL): begin
                 if (!trial_result[72]) dividend <= trial_result[71:0];
                 quotient <= {quotient[70:0], !trial_result[72]};
                 if (shift == 0) state <= NEXT;
@@ -116,7 +123,7 @@ module fraction_reduce (
                     state <= COMPARE;
                 end
             end
-            NEXT: begin
+            |(state & NEXT): begin
                 quotient <= 0;
                 case (phase)
                     GCD: state <= dividend == 0 ? LOAD_DEN : SWAP;
@@ -134,12 +141,12 @@ module fraction_reduce (
                     end
                 endcase
             end
-            SWAP: begin
+            |(state & SWAP): begin
                 dividend <= divisor_shift;
                 divisor_shift <= dividend;
                 state <= ALIGN;
             end
-            LOAD_DEN: begin
+            |(state & LOAD_DEN): begin
                 dividend <= d;
                 phase <= REDUCE_DEN;
                 state <= ALIGN;

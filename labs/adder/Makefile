@@ -38,10 +38,10 @@ bit: build/top.bit
 
 build/top.json: $(RTL) $(HEADERS) rtl/display/hanzi.mem Makefile | build
 	"$(OPENXC7)/oss-cad-suite/bin/yosys" -ql build/yosys.log \
-		-p 'synth_xilinx -arch xc7 -top top -flatten -dff; write_json $@' $(RTL)
+		-p 'synth_xilinx -arch xc7 -top top -flatten; write_json $@' $(RTL)
 
 build/top.fasm: build/top.json $(XDC)
-	"$(OPENXC7)/bin/nextpnr-xilinx" --device $(PART) --freq 100 --seed 9 --placer-heap-timingweight 30 \
+	"$(OPENXC7)/bin/nextpnr-xilinx" --device $(PART) --freq 100 --seed 47 --placer-heap-timingweight 80 --tmg-ripup \
 		--json $< -o xdc=$(XDC) -o fasm=$@ --report build/report.json \
 		>build/nextpnr.log 2>&1 || { tail -50 build/nextpnr.log; exit 1; }
 
