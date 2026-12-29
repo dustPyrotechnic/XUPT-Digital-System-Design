@@ -2,6 +2,7 @@
 
 module calculator (
     input  wire        clk,
+    input  wire        reset,
     input  wire        clear,
     input  wire        decimal_mode,
     input  wire [4:0]  press,
@@ -32,13 +33,13 @@ module calculator (
     wire display_overflow, display_done;
 
     fixed_math arithmetic (
-        .clk(clk), .clear(clear), .decimal_mode(decimal_mode), .start(launch),
+        .clk(clk), .reset(reset), .clear(clear), .decimal_mode(decimal_mode), .start(launch),
         .op(active_op), .entry(entry), .leading(leading), .negative(subtotal_neg),
         .overflow(math_overflow), .done(math_done),
         .trace_valid(trace_valid), .trace_data(trace_data)
     );
     result_display formatter (
-        .clk(clk), .clear(clear), .decimal_mode(decimal_mode), .start(math_done),
+        .clk(clk), .reset(reset), .clear(clear), .decimal_mode(decimal_mode), .start(math_done),
         .leading(leading), .digits(rounded), .point(result_point),
         .overflow(display_overflow), .done(display_done)
     );
@@ -66,7 +67,8 @@ module calculator (
 
     always @(posedge clk) begin
         launch <= 0;
-        if (clear) begin
+        if (reset || clear) begin
+            if (reset) active_op <= EQUAL;
             entry <= 0;
             cursor <= UNITS;
             overflow <= 0;

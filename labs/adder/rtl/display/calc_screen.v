@@ -2,7 +2,7 @@
 `include "rtl/display/zh_labels.vh"
 
 module calc_screen (
-    input  wire clk, clear, decimal_mode, num_lock,
+    input  wire clk, reset, clear, decimal_mode, num_lock,
     input  wire [7:0] key,
     input  wire [4:0] press,
     input  wire [27:0] digits,
@@ -26,7 +26,14 @@ module calc_screen (
     wire show_expression = cursor == 0 && last_was_math;
     wire digit_key = key >= "0" && key <= "9";
     always @(posedge clk) begin
-        if (clear) begin
+        // count 是历史移位缓存的有效长度，只有新提交的记录才能被选中。
+        if (reset) begin
+            expression <= 0;
+            count <= 0;
+            selection <= 0;
+            warning <= 0;
+            last_was_math <= 0;
+        end else if (clear) begin
             count <= 0;
             selection <= 0;
             warning <= 0;
@@ -55,11 +62,14 @@ module calc_screen (
     // 先寄存消隐脉冲，再同时取样回放和页面，避免扫描计数器直驱页面寄存器。
     reg refresh;
     initial refresh = 0;
-    always @(posedge clk) refresh <= frame_start && !busy;
+    always @(posedge clk) begin
+        if (reset) refresh <= 0;
+        else refresh <= frame_start && !busy;
+    end
 
     wire [287:0] trace_title, trace_detail;
     trace_player trace (
-        .clk(clk), .clear(clear), .frame_start(refresh), .key(key),
+        .clk(clk), .reset(reset), .clear(clear), .frame_start(refresh), .key(key),
         .start(launch && active_op != 0), .pending(active_op), .commit_result(commit_result),
         .trace_valid(trace_valid), .trace_data(trace_data), .title(trace_title), .detail(trace_detail)
     );
@@ -125,7 +135,19 @@ module calc_screen (
     reg [191:0] status;
     wire [1:0] selected_slot = selection[1:0] - 1'b1;
     always @(posedge clk) begin
-        if (refresh) begin
+        if (reset) begin
+            saved <= 0;
+            saved_count <= 0;
+            selected <= 0;
+            edit <= 0;
+            marked <= 0;
+            decimal <= 0;
+            keypad_digits <= 0;
+            result <= 0;
+            live <= 0;
+            alert <= 0;
+            status <= 0;
+        end else if (refresh) begin
             saved <= history;
             saved_count <= count;
             selected <= selection;
@@ -160,19 +182,38 @@ module calc_screen (
     wire has_item = {1'b0, slot} < saved_count;
     // 行选择、前导零、插入小数点、拼行各占一拍。
     always @(posedge clk) begin
-        item <= row >= 20 ? saved[104*slot +: 104] : live;
-        if (row < 30) begin
-            lhs_plain <= integer_text(item[103:68], 0);
-            rhs_plain <= integer_text({8'b0,item[63:36]}, 0);
-            main_plain <= integer_text(item[35:0], row == 6 ? edit : 7'd0);
+        if (reset) begin
+            item <= 0;
+            lhs_plain <= 0;
+            rhs_plain <= 0;
+            main_plain <= 0;
+            lhs_point <= 0;
+            main_point <= 0;
+            left_text <= 0;
+            right_text <= 0;
+            main_text <= 0;
+            op_text <= 0;
+        end else begin
+            if (row < 20) item <= live;
+            else if (has_item) item <= saved[104*slot +: 104];
+            else item <= 0;
+            if (row < 30) begin
+                lhs_plain <= integer_text(item[103:68], 0);
+                rhs_plain <= integer_text({8'b0,item[63:36]}, 0);
+                main_plain <= integer_text(item[35:0], row == 6 ? edit : 7'd0);
+            end
+            lhs_point <= item[102:96];
+            main_point <= item[34:28];
+            left_text <= number(lhs_plain, lhs_point);
+            right_text <= {" ", rhs_plain};
+            main_text <= number(main_plain, main_point);
+            op_text <= symbol(item[67:64]);
         end
-        lhs_point <= item[102:96];
-        main_point <= item[34:28];
-        left_text <= number(lhs_plain, lhs_point);
-        right_text <= {" ", rhs_plain};
-        main_text <= number(main_plain, main_point);
-        op_text <= symbol(item[67:64]);
-        case (row)
+    end
+
+    always @(posedge clk) begin
+        if (reset) line <= 0;
+        else case (row)
             1: line <= {"  ", `ZH_TITLE, {8{" "}}, "NUM/F2  ", keypad_digits ? `ZH_NUMERIC : `ZH_NAV,
                         {5{" "}}, decimal ? `ZH_DEC : `ZH_BIN, "  "};
             4: if (op_text != " ")
@@ -195,7 +236,7 @@ module calc_screen (
         endcase
     end
     vga_text display (
-        .clk(clk), .frame_start(refresh), .x(x), .y(y), .line(line), .alert(alert),
+        .clk(clk), .reset(reset), .frame_start(refresh), .x(x), .y(y), .line(line), .alert(alert),
         .selected(selected), .cursor(edit), .row(row), .rgb(rgb)
     );
 endmodule

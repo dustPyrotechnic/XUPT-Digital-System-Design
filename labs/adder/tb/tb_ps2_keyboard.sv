@@ -2,13 +2,15 @@
 
 module tb_ps2_keyboard;
     localparam integer TIMEOUT = 128;
-    reg clk = 0, ps2_clk = 1, ps2_data = 1;
+    localparam integer RESET_IDLE = 24; // 位内高电平 16 拍，另留同步、滤波余量。
+    reg clk = 0, reset = 0, ps2_clk = 1, ps2_data = 1;
     wire [7:0] key;
     wire num_lock;
     always #5 clk = ~clk;
 
-    ps2_keyboard #(.TIMEOUT_CYCLES(TIMEOUT)) dut (
-        .clk(clk), .ps2_clk(ps2_clk), .ps2_data(ps2_data), .key(key), .num_lock(num_lock)
+    ps2_keyboard #(.TIMEOUT_CYCLES(TIMEOUT), .RESET_IDLE_CYCLES(RESET_IDLE)) dut (
+        .clk(clk), .reset(reset), .ps2_clk(ps2_clk), .ps2_data(ps2_data),
+        .key(key), .num_lock(num_lock)
     );
 
     // 逐拍检查，包括两帧之间的空闲以及不应产生脉冲的前缀、断码。
@@ -55,6 +57,15 @@ module tb_ps2_keyboard;
             if (ext) frame('he0, 0);
             frame('hf0, 0);
             frame(code, 0);
+        end
+    endtask
+
+    task automatic reset_keyboard;
+        begin
+            reset = 1;
+            @(negedge clk);
+            if (num_lock !== 1 || key !== 0) $fatal(1, "keyboard reset failed");
+            reset = 0;
         end
     endtask
 
@@ -118,6 +129,33 @@ module tb_ps2_keyboard;
         frame('he0, 0);
         repeat (TIMEOUT + 20) @(negedge clk);
         tap('h72, "2");
+        // 同时留下两个 Shift、按键锁、导航模式及扩展断码前缀。
+        frame('h12, 0); frame('h59, 0); frame('h55, "+");
+        frame('h77, 0); frame('h75, 'h13);
+        frame('he0, 0); frame('hf0, 0);
+        if (num_lock !== 0) $fatal(1, "expected navigation mode before reset");
+        reset_keyboard();
+        repeat (RESET_IDLE + 8) @(negedge clk);
+        tap('h75, "8");
+        tap('h55, 'h0d);
+        tap('h77, 0);
+        if (num_lock !== 0) $fatal(1, "Num Lock remained held after reset");
+
+        // 0x16 的起始位下降沿已接收，时钟仍低时复位；余下十位不能
+        // 产生按键或吞掉下一帧。帧间空闲远短于通常的坏帧超时。
+        ps2_data = 0;
+        repeat (10) @(negedge clk);
+        ps2_clk = 0;
+        repeat (8) @(negedge clk);
+        reset_keyboard();
+        repeat (8) @(negedge clk);
+        ps2_clk = 1;
+        repeat (6) @(negedge clk);
+        send_bit(0); send_bit(1); send_bit(1); send_bit(0);
+        send_bit(1); send_bit(0); send_bit(0); send_bit(0);
+        send_bit(0); send_bit(1);
+        repeat (RESET_IDLE) @(negedge clk);
+        tap('h1e, "2");
         $display("PASS tb_ps2_keyboard: %0d key pulses", pulses);
         $finish;
     end

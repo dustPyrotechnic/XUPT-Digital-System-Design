@@ -6,7 +6,7 @@ DB := $(OPENXC7)/share/nextpnr/external/prjxray-db/artix7
 RTL := $(wildcard rtl/*.v rtl/*/*.v rtl/*/*/*.v)
 HEADERS := $(wildcard rtl/core/arithmetic/*.vh) rtl/display/zh_labels.vh
 XDC := xdc/nexys4ddr.xdc
-CASES := keypad calculator switch_control decimal_calculator startup top ps2_keyboard vga_scan terminal
+CASES := reset_control keypad calculator switch_control decimal_calculator startup top ps2_keyboard vga_scan terminal
 
 .DELETE_ON_ERROR:
 .PHONY: verify lint sim wave preview bit flash flash-qspi

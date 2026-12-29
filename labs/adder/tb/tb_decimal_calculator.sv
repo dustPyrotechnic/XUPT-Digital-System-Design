@@ -5,6 +5,7 @@ module tb_decimal_calculator;
     localparam [3:0] EQ = 0, PLUS = 1, MINUS = 2, MUL = 4, DIV = 8;
 
     reg clk = 0;
+    reg reset = 1;
     reg clear = 0;
     reg [4:0] press = 0;
     reg [3:0] marker = EQ;
@@ -89,10 +90,39 @@ module tb_decimal_calculator;
         check(28'h9999999, 0, 1, previous_overflow);
     endtask
 
+    // 1/3 和 (1/3)*2 都有非零尾数，等到约分器实际试减再复位。
+    task automatic interrupt_reduction(input [3:0] op);
+        number(1); center(DIV); number(3);
+        if (op == MUL) begin
+            center(MUL);
+            number(2);
+        end
+        key(CENTER);
+        for (int cycle = 0; cycle < 3500 &&
+             dut.arithmetic.reducer.state != dut.arithmetic.reducer.TRIAL; cycle++)
+            @(negedge clk);
+        if (dut.arithmetic.reducer.state !== dut.arithmetic.reducer.TRIAL ||
+            active_op !== op || busy !== 1)
+            $fatal(1, "did not reach fraction reduction for %b", op);
+
+        reset = 1;
+        press = UP;
+        @(negedge clk);
+        reset = 0;
+        press = 0;
+        check(0, 0, 1, 0);
+        if ({busy, launch, commit_result, trace_valid, pending, active_op, subtotal} !==
+            {4'b0, EQ, EQ, 36'd0}) $fatal(1, "reset did not cancel reduction");
+
+        number(5); center(DIV); number(3); center(MUL); number(3); center(EQ);
+        check(5, 0, 0, 0);
+    endtask
+
     integer i;
     reg [27:0] value;
     initial begin
         @(negedge clk);
+        reset = 0;
         check(0, 0, 1, 0);
         value = 0;
         for (i = 0; i < 7; i = i + 1) begin
@@ -235,6 +265,9 @@ module tb_decimal_calculator;
             center(DIV); nines(); center(MUL); number(3333333);
         end
         center(MUL); number(81); center(EQ); check(1, 0, 0, 0);
+
+        interrupt_reduction(DIV);
+        interrupt_reduction(MUL);
 
         // 在产生最后一个商位之后清零，不允许约分结果写回下一条算式。
         number(1); center(DIV); nines(); key(CENTER);

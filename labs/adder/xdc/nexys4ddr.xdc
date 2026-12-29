@@ -1,5 +1,6 @@
 set_property -dict { PACKAGE_PIN E3  IOSTANDARD LVCMOS33 } [get_ports { CLK }];
 create_clock -name sys_clk_pin -period 10.00 [get_ports {CLK}];
+set_property -dict { PACKAGE_PIN C12 IOSTANDARD LVCMOS33 } [get_ports { CPU_RESETN }];
 
 set_property -dict { PACKAGE_PIN F4 IOSTANDARD LVCMOS33 PULLUP TRUE } [get_ports { PS2_CLK }];
 set_property -dict { PACKAGE_PIN B2 IOSTANDARD LVCMOS33 PULLUP TRUE } [get_ports { PS2_DATA }];

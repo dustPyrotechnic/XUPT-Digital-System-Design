@@ -1,17 +1,18 @@
 `timescale 1ns/1ps
 
 module startup (
-    input  wire        clk, next_frame, skip,
+    input  wire        clk, reset, next_frame, skip,
     output wire        active,
     output wire [15:0] led,
     output wire [31:0] symbols
 );
-    // 每帧 8 ms：扩散和扫屏各 32 帧。只在 FPGA 配置后播放一次。
+    // 每帧 8 ms：扩散和扫屏各 32 帧。仅系统复位重播，计算清零不重播。
     reg [6:0] frame;
-    initial frame = 0;
     assign active = frame < 7'd64;
     always @(posedge clk) begin
-        if (active) begin
+        if (reset)
+            frame <= 0;
+        else if (active) begin
             if (skip)
                 frame <= 7'd64;
             else if (next_frame)

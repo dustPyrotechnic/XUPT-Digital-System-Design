@@ -4,7 +4,7 @@ module switch_control #(
     parameter [19:0] DEBOUNCE_CYCLES = 20'd1000000,
     parameter [26:0] WINDOW_CYCLES = 27'd100000000
 )(
-    input wire clk,
+    input wire clk, reset,
     input wire sw_mode,
     input wire sw_plus,
     input wire sw_minus,
@@ -22,21 +22,19 @@ module switch_control #(
     wire [MODE:0] changed;
     reg [26:0] remaining;
 
-    initial begin
-        meta = 0;
-        synced = 0;
-        discard = 3'b111;
-        mode_changed = 0;
-        marker = 0;
-        remaining = 0;
-    end
-
     always @(posedge clk) begin
-        meta <= {sw_mode, sw_divide, sw_multiply, sw_minus, sw_plus};
-        synced <= meta;
-        // 上电先等两拍同步并采一次初值；清零或换模式后丢弃同步链内的旧样本。
-        discard <= clear ? 3'b011 : (discard >> 1);
-        mode_changed <= changed[MODE];
+        if (reset) begin
+            meta <= 0;
+            synced <= 0;
+            discard <= 3'b111;
+            mode_changed <= 0;
+        end else begin
+            meta <= {sw_mode, sw_divide, sw_multiply, sw_minus, sw_plus};
+            synced <= meta;
+            // 重启后先等两拍同步并采一次初值；清零或换模式后丢弃同步链内的旧样本。
+            discard <= clear ? 3'b011 : (discard >> 1);
+            mode_changed <= changed[MODE];
+        end
     end
 
     genvar i;
@@ -51,13 +49,11 @@ module switch_control #(
             assign changed[i] = !baseline && synced[i] != level &&
                                 count == DEBOUNCE_CYCLES - 1'b1;
 
-            initial begin
-                level = 0;
-                count = 0;
-            end
-
             always @(posedge clk) begin
-                if (baseline || changed[i]) begin
+                if (reset) begin
+                    level <= 0;
+                    count <= 0;
+                end else if (baseline || changed[i]) begin
                     level <= synced[i];
                     count <= 0;
                 end else if (synced[i] == level)
@@ -69,7 +65,7 @@ module switch_control #(
     endgenerate
 
     always @(posedge clk) begin
-        if (clear || changed[MODE]) begin
+        if (reset || clear || changed[MODE]) begin
             marker <= 0;
             remaining <= 0;
         end else if (|changed[3:0]) begin

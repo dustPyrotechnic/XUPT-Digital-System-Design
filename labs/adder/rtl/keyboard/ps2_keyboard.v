@@ -2,9 +2,11 @@
 
 // Nexys 4 DDR 的 PIC24 将 USB 键盘转换成 PS/2 扫描码集 2。
 module ps2_keyboard #(
-    parameter integer TIMEOUT_CYCLES = 200000
+    parameter integer TIMEOUT_CYCLES = 200000,
+    // 100 MHz 下超过位内最长高电平 50 us，并留出同步、滤波的 7 拍延迟。
+    parameter integer RESET_IDLE_CYCLES = 5008
 ) (
-    input  wire       clk, ps2_clk, ps2_data,
+    input  wire       clk, reset, ps2_clk, ps2_data,
     output reg  [7:0] key,
     output reg        num_lock
 );
@@ -24,20 +26,32 @@ module ps2_keyboard #(
 
     // 两线连续四拍一致才更新；只使用系统时钟。
     always @(posedge clk) begin
-        sync_meta <= {ps2_clk, ps2_data};
-        sync_data <= sync_meta;
-        clk_samples <= {clk_samples[2:0], sync_data[1]};
-        data_samples <= {data_samples[2:0], sync_data[0]};
-        if (&clk_samples) clock_high <= 1;
-        else if (!(|clk_samples)) clock_high <= 0;
-        if (&data_samples) data_bit <= 1;
-        else if (!(|data_samples)) data_bit <= 0;
+        if (reset) begin
+            sync_meta <= 2'b11;
+            sync_data <= 2'b11;
+            clk_samples <= 4'hf;
+            data_samples <= 4'hf;
+            clock_high <= 1;
+            data_bit <= 1;
+        end else begin
+            sync_meta <= {ps2_clk, ps2_data};
+            sync_data <= sync_meta;
+            clk_samples <= {clk_samples[2:0], sync_data[1]};
+            data_samples <= {data_samples[2:0], sync_data[0]};
+            if (&clk_samples) clock_high <= 1;
+            else if (!(|clk_samples)) clock_high <= 0;
+            if (&data_samples) data_bit <= 1;
+            else if (!(|data_samples)) data_bit <= 0;
+        end
     end
 
     reg [9:0] frame;
     reg [3:0] bit_count;
-    localparam integer TIMER_BITS = $clog2(TIMEOUT_CYCLES + 1);
+    localparam integer MAX_CYCLES = TIMEOUT_CYCLES > RESET_IDLE_CYCLES ? TIMEOUT_CYCLES : RESET_IDLE_CYCLES;
+    localparam integer TIMER_BITS = $clog2(MAX_CYCLES + 1);
+    localparam [TIMER_BITS-1:0] RESET_IDLE = RESET_IDLE_CYCLES[TIMER_BITS-1:0] - 1'b1;
     localparam [TIMER_BITS-1:0] TIMEOUT = TIMEOUT_CYCLES[TIMER_BITS-1:0] - 1'b1;
+    reg wait_idle;
     reg [TIMER_BITS-1:0] idle_cycles;
     reg extended, breaking;
     reg shift_left, shift_right;
@@ -104,11 +118,17 @@ module ps2_keyboard #(
     reg [4:0] decoded_slot;
     reg [7:0] decoded_symbol;
     always @(posedge clk) begin
-        decoded_slot <= slot;
-        decoded_symbol <= symbol;
+        if (reset) begin
+            decoded_slot <= 0;
+            decoded_symbol <= 0;
+        end else begin
+            decoded_slot <= slot;
+            decoded_symbol <= symbol;
+        end
     end
 
     initial begin
+        wait_idle = 0;
         frame = 0;
         bit_count = 0;
         idle_cycles = 0;
@@ -123,7 +143,25 @@ module ps2_keyboard #(
 
     always @(posedge clk) begin
         key <= 0;
-        if (falling) begin
+        if (reset) begin
+            wait_idle <= 1;
+            frame <= 0;
+            bit_count <= 0;
+            idle_cycles <= 0;
+            extended <= 0;
+            breaking <= 0;
+            shift_left <= 0;
+            shift_right <= 0;
+            held <= 0;
+            num_lock <= 1;
+        end else if (wait_idle) begin
+            // 两线连续空闲后才接收，避免残帧和下一帧拼成伪按键。
+            if (!clock_high || !data_bit) idle_cycles <= 0;
+            else if (idle_cycles == RESET_IDLE) begin
+                wait_idle <= 0;
+                idle_cycles <= 0;
+            end else idle_cycles <= idle_cycles + 1'b1;
+        end else if (falling) begin
             idle_cycles <= 0;
             if (bit_count != 10) begin
                 frame <= {data_bit, frame[9:1]};

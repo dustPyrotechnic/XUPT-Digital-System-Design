@@ -3,7 +3,7 @@
 // 累计值的绝对值为 (value 的数位整数 + tail_num/tail_den) / radix^9。
 // value 保留七位整数、九位小数用于逐位回放，显示舍入不写回累计值。
 module fixed_math (
-    input  wire        clk, clear, decimal_mode, start,
+    input  wire        clk, reset, clear, decimal_mode, start,
     input  wire [3:0]  op,
     input  wire [27:0] entry,
     output wire [55:0] leading,
@@ -45,7 +45,7 @@ module fixed_math (
     wire [47:0] reduced_num, reduced_den;
     wire fraction_overflow, reduced;
     fraction_reduce reducer (
-        .clk(clk), .clear(clear), .start(state == REDUCE), .decimal_mode(decimal_mode),
+        .clk(clk), .reset(reset), .clear(clear), .start(state == REDUCE), .decimal_mode(decimal_mode),
         .dividing(subtract), .remainder(value[27:0]), .divisor(operand[27:0]),
         .numerator(subtract ? tail_num : product_tail[47:0]), .denominator(tail_den),
         .reduced_num(reduced_num), .reduced_den(reduced_den),
@@ -78,9 +78,31 @@ module fixed_math (
     end
 
     always @(posedge clk) begin
-        if (start) saved_value <= value;
-        product_difference <= {1'b0, product_tail} - {6'b0, tail_den};
-        if (clear) begin
+        if (reset) begin
+            saved_value <= 0;
+            product_difference <= 0;
+        end else if (!clear) begin
+            if (start) saved_value <= value;
+            product_difference <= {1'b0, product_tail} - {6'b0, tail_den};
+        end
+    end
+
+    always @(posedge clk) begin
+        if (reset || clear) begin
+            if (reset) begin
+                after_serial <= IDLE;
+                product_tail <= 0;
+                reverse_operands <= 0;
+                entry_negative <= 0;
+                correction <= 0;
+                operand <= 0;
+                stream <= 0;
+                remaining <= 0;
+                repeats <= 0;
+                step <= 0;
+                subtract <= 0;
+                carry <= 0;
+            end
             state <= IDLE;
             value <= 0;
             tail_num <= 0;

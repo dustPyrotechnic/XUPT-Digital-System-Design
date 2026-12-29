@@ -2,7 +2,7 @@
 
 // 仅对显示副本舍入，保留累计值供下一次运算使用。
 module result_display (
-    input  wire        clk, clear, decimal_mode, start,
+    input  wire        clk, reset, clear, decimal_mode, start,
     input  wire [55:0] leading,
     output reg  [27:0] digits,
     output wire [6:0]  point,
@@ -21,7 +21,15 @@ module result_display (
 
     initial state = IDLE;
     always @(posedge clk) begin
-        if (clear)
+        if (reset) begin
+            state <= IDLE;
+            step <= 0;
+            window <= 0;
+            units <= 1;
+            carry <= 0;
+            digits <= 0;
+            overflow <= 0;
+        end else if (clear)
             state <= IDLE;
         else case (state)
             IDLE: if (start) begin

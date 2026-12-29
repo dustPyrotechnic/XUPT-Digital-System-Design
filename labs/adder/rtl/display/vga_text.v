@@ -2,7 +2,7 @@
 
 // 40 × 30 字符画布，整页在垂直消隐期写入，主数值放大四倍。
 module vga_text (
-    input wire         clk, frame_start,
+    input wire         clk, reset, frame_start,
     input wire [9:0]   x, y,
     input wire [319:0] line,
     input wire         alert,
@@ -23,7 +23,15 @@ module vga_text (
         shifting = 0;
     end
     always @(posedge clk) begin
-        if (frame_start) begin
+        // 中断写页后丢弃整页，等下一次消隐重写完全部 30 行才开放读出。
+        if (reset) begin
+            row <= 31;
+            tick <= 0;
+            ready <= 0;
+            load_line <= 0;
+            shifting <= 0;
+            shift <= 0;
+        end else if (frame_start) begin
             row <= 0;
             tick <= 0;
         end else if (row < 30) begin
@@ -67,32 +75,42 @@ module vga_text (
                      (|(cursor & (7'b1000000 >> (x[9:6] - 4'd3)))) && x[5:3] < 5;
     // 四拍像素窗口：读字符、取点阵、选色，最后由扫描模块锁存同步与 RGB。
     always @(posedge clk) begin
-        code <= page[address];
-        pixels <= {strokes, 3'b0};
-        hanzi_row <= hanzi[{code[6:0], y[3:0]}];
-        is_hanzi <= code[7];
-        fg <= INK;
-        bg <= CANVAS;
-        if (y < 48) begin
-            bg <= BAND;
-            fg <= x < 304 ? AQUA : INK;
-            if (x >= 16 && x < 22 && y >= 13 && y < 33) bg <= AQUA;
-        end else if (y >= 56 && y < 192 && x >= 16 && x < 624) begin
-            bg <= PANEL;
-            fg <= large_text ? INK : y < 96 ? AQUA : alert ? ERROR : DIM;
-            if (underline) bg <= AQUA;
-        end else if (y >= 200 && y < 272 && x >= 16 && x < 624) begin
-            bg <= PANEL;
-            fg <= y < 232 ? GOLD : INK;
-            if (x < 20) bg <= GOLD;
-        end else if (y >= 280 && y < 440) begin
-            fg <= y < 312 || x >= 448 ? AQUA : DIM;
-            if (highlight && x >= 16 && x < 624) bg <= BAND;
-            if (y == 309 && x >= 32 && x < 608) bg <= RULE;
-        end else if (y >= 440) begin
-            bg <= BAND;
-            fg <= DIM;
+        if (reset || !ready) begin
+            code <= 0;
+            pixels <= 0;
+            hanzi_row <= 0;
+            is_hanzi <= 0;
+            fg <= 0;
+            bg <= 0;
+            rgb <= 0;
+        end else begin
+            code <= page[address];
+            pixels <= {strokes, 3'b0};
+            hanzi_row <= hanzi[{code[6:0], y[3:0]}];
+            is_hanzi <= code[7];
+            fg <= INK;
+            bg <= CANVAS;
+            if (y < 48) begin
+                bg <= BAND;
+                fg <= x < 304 ? AQUA : INK;
+                if (x >= 16 && x < 22 && y >= 13 && y < 33) bg <= AQUA;
+            end else if (y >= 56 && y < 192 && x >= 16 && x < 624) begin
+                bg <= PANEL;
+                fg <= large_text ? INK : y < 96 ? AQUA : alert ? ERROR : DIM;
+                if (underline) bg <= AQUA;
+            end else if (y >= 200 && y < 272 && x >= 16 && x < 624) begin
+                bg <= PANEL;
+                fg <= y < 232 ? GOLD : INK;
+                if (x < 20) bg <= GOLD;
+            end else if (y >= 280 && y < 440) begin
+                fg <= y < 312 || x >= 448 ? AQUA : DIM;
+                if (highlight && x >= 16 && x < 624) bg <= BAND;
+                if (y == 309 && x >= 32 && x < 608) bg <= RULE;
+            end else if (y >= 440) begin
+                bg <= BAND;
+                fg <= DIM;
+            end
+            rgb <= ink ? fg : bg;
         end
-        rgb <= !ready ? CANVAS : ink ? fg : bg;
     end
 endmodule

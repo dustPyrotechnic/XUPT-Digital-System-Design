@@ -2,7 +2,7 @@
 
 module tb_keypad;
     localparam integer N = 4;
-    reg clk = 0;
+    reg clk = 0, reset = 1;
     reg sw_clear = 0;
     reg mode_changed = 0;
     reg [4:0] buttons = 0;
@@ -10,7 +10,7 @@ module tb_keypad;
     wire [4:0] press;
 
     keypad #(.DEBOUNCE_CYCLES(N)) dut (
-        .clk(clk), .sw_clear(sw_clear), .inhibit(mode_changed), .buttons(buttons),
+        .clk(clk), .reset(reset), .sw_clear(sw_clear), .inhibit(mode_changed), .buttons(buttons),
         .clear(clear), .clear_held(clear_held), .press(press), .any_key()
     );
 
@@ -37,6 +37,7 @@ module tb_keypad;
 
     initial begin
         @(negedge clk);
+        reset = 0;
         // 无需先清空；每次只留恰好 N 拍松开时间。
         tap(4'b0001);
         tap(4'b0010);

@@ -2,6 +2,7 @@
 
 module tb_vga_scan;
     reg clk = 0;
+    reg reset = 0;
     reg [11:0] rgb = 0;
     wire [9:0] x, y;
     wire frame_start, hsync, vsync;
@@ -43,7 +44,20 @@ module tb_vga_scan;
     reg [11:0] expected_rgb = 0;
     reg expected_h = 1, expected_v = 1;
     initial begin
+        // 在第二行可见区、一个像素的最后一拍前复位，取消即将输出的颜色。
+        rgb = 12'habc;
+        repeat (4*(800+17)+3) @(negedge clk);
+        reset = 1;
         #1;
+        if ({x,y,red,green,blue} !== {10'd17,10'd1,12'habc})
+            $fatal(1, "VGA changed before the reset clock edge");
+        repeat (6) begin
+            @(negedge clk);
+            if ({x,y,frame_start,red,green,blue,hsync,vsync} !== {20'd0,1'b0,12'h000,2'b11})
+                $fatal(1, "VGA did not hold a blank raster at the origin");
+        end
+        reset = 0;
+        // 从释放后的第一拍开始核对整帧，包含首像素的四拍相位和消隐脉冲。
         for (pixel = 0; pixel <= 800*525; pixel = pixel + 1) begin
             col = pixel % 800;
             line = (pixel / 800) % 525;
@@ -63,7 +77,7 @@ module tb_vga_scan;
                            col, line, phase, {red,green,blue}, hsync, vsync);
             end
         end
-        $display("PASS tb_vga_scan: 1680000 clocks/frame, RGB444, sync, blanking and font");
+        $display("PASS tb_vga_scan: synchronous restart, 1680000 clocks/frame, RGB444, sync, blanking and font");
         $finish;
     end
 endmodule

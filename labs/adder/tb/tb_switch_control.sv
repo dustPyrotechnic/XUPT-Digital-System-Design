@@ -5,7 +5,7 @@ module tb_switch_control;
     localparam [3:0] NONE = 0, PLUS = 1, MINUS = 2, MULTIPLY = 4, DIVIDE = 8;
     reg clk = 0, sw_mode = 0, sw_plus = 1, sw_minus = 1;
     reg sw_multiply = 1, sw_divide = 1;
-    reg reset_switch = 0, center = 0;
+    reg reset = 1, reset_switch = 0, center = 0;
     wire decimal_mode, mode_changed;
     wire [3:0] marker;
     wire clear = reset_switch | mode_changed;
@@ -35,6 +35,8 @@ module tb_switch_control;
     endtask
 
     initial begin
+        check(2, 0, 0, NONE);
+        reset = 0;
         // 二进制上电时四个符号拨片均已拨上，不应误选运算符。
         check(LATENCY+1, 0, 0, NONE);
         sw_mode = 1;

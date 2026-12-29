@@ -2,12 +2,13 @@
 
 module tb_terminal;
     reg clk = 0, data = 1, serial_clk = 1, sw15 = 0, up = 0, center = 0;
+    reg cpu_reset_n = 1;
     wire [15:0] led;
     wire [7:0] an, ca;
     wire [3:0] r, g, b;
     wire hs, vs;
     top #(.DEBOUNCE_CYCLES(8), .SCAN_CYCLES(16)) dut (
-        .CLK(clk), .SW0(1'b0), .SW15(sw15), .SW14(1'b0), .SW13(1'b0), .SW10(1'b0), .SW9(1'b0),
+        .CLK(clk), .CPU_RESETN(cpu_reset_n), .SW0(1'b0), .SW15(sw15), .SW14(1'b0), .SW13(1'b0), .SW10(1'b0), .SW9(1'b0),
         .BTNL(1'b0), .BTNR(1'b0), .BTNU(up), .BTNC(center), .BTND(1'b0),
         .PS2_CLK(serial_clk), .PS2_DATA(data), .VGA_R(r), .VGA_G(g), .VGA_B(b),
         .VGA_HS(hs), .VGA_VS(vs), .LED(led), .SSEG_AN(an), .SSEG_CA(ca)
@@ -79,7 +80,8 @@ module tb_terminal;
     endtask
 
     initial begin
-        clocks(32);
+        @(negedge dut.reset);
+        clocks(5010); // 等待 PS/2 总线确认空闲，防止复位前的残帧被拼接。
         tap(8'h16); check(1, 0, 0); // 首键跳过动画且不丢失。
         tap(8'h1e); check(1, 0, 0); // 二进制不接受 2。
         tap(8'h45); check(28'h10, 0, 0);
@@ -91,6 +93,8 @@ module tb_terminal;
         center = 1; clocks(14); center = 0; clocks(64);
         check(28'h13, 0, 0);
         tap(8'h76); check(0, 0, 0);
+        if (dut.booting || !dut.decimal_mode || dut.screen.count !== 0)
+            $fatal(1, "Esc must clear history without restarting or changing mode");
         repeat (8) tap(8'h46);
         check(28'h9999999, 0, 0);
         tap(8'h76);
@@ -140,6 +144,19 @@ module tb_terminal;
         check(8, 0, 1);
         tap(8'h77); tap(8'h72); check(28'h82, 0, 1);
         tap(8'h5a); check(28'h69186, 0, 0);
+        tap(8'h77);
+        cpu_reset_n = 0; clocks(12);
+        check(0, 0, 0);
+        if ({dut.screen.count, dut.screen.selection, dut.screen.trace.playing,
+             dut.screen.trace.recording, dut.num_lock, dut.decimal_mode} !== {6'b0, 4'b0010})
+            $fatal(1, "reset retained history, trace or keyboard mode");
+        cpu_reset_n = 1;
+        @(negedge dut.reset);
+        clocks(5010);
+        if (!dut.booting) $fatal(1, "keyboard event leaked across reset");
+        tap(8'h16); check(1, 0, 0);
+        tap(8'h0d);
+        if (!dut.decimal_mode) $fatal(1, "Tab after restart");
         sw15 = 1; clocks(32); check(0, 0, 0);
         sw15 = 0; clocks(32);
         if (dut.decimal_mode) $fatal(1, "physical switch lost authority");

@@ -3,7 +3,7 @@
 module tb_calculator;
     localparam [4:0] LEFT = 1, RIGHT = 2, UP = 4, CENTER = 8, DOWN = 16;
     localparam [3:0] EQ = 0, PLUS = 1, MINUS = 2, MUL = 4, DIV = 8;
-    reg clk = 0, clear = 0;
+    reg clk = 0, reset = 1, clear = 0;
     reg [4:0] press = 0;
     reg [3:0] marker = EQ;
     wire [27:0] digits;
@@ -67,6 +67,7 @@ module tb_calculator;
 
     initial begin
         @(negedge clk);
+        reset = 0;
         // 两个方向在二进制中都只翻转当前位，首尾循环。
         for (int i = 0; i < 7; i++) begin
             key(DOWN);
@@ -98,6 +99,18 @@ module tb_calculator;
         repeat (9) @(negedge clk);
         if ({digits, negative, overflow, cursor, pending} !== {28'd0, 2'b00, 7'd1, EQ})
             $fatal(1, "clear did not cancel operation");
+
+        // 在小数显示舍入时复位，旧的小数点和结果不能提交。
+        enter_number(1); center(DIV); enter_number(3); key(CENTER);
+        for (int i = 0; i < 3500 && dut.formatter.state != dut.formatter.ROUND; i++)
+            @(negedge clk);
+        if (dut.formatter.state !== dut.formatter.ROUND) $fatal(1, "rounding timed out");
+        reset = 1; key(UP); reset = 0;
+        repeat (24) begin
+            if ({digits, subtotal, cursor, pending, busy, commit_result, trace_valid} !==
+                {28'd0, 36'd0, 7'd1, EQ, 3'b0}) $fatal(1, "stale result after reset");
+            @(negedge clk);
+        end
 
         // 111 / 10 = 11.1；1 / 11 的循环小数舍入后为 0.010101，续乘恢复 1。
         enter_number(7); center(DIV); enter_number(2); center(EQ); check_result(7, 0, 2);

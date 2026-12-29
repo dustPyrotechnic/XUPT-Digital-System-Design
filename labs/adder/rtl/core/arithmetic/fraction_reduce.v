@@ -3,7 +3,7 @@
 // 最低数位以下的真分数。除法把原余量 n/d 更新为 (余数*d+n)/(除数*d)，
 // 乘法则直接约分部分积留下的 n/d。七位整数最多占 24 bit，约分前预留全宽。
 module fraction_reduce (
-    input  wire        clk, clear, start, decimal_mode, dividing,
+    input  wire        clk, reset, clear, start, decimal_mode, dividing,
     input  wire [27:0] remainder, divisor,
     input  wire [47:0] numerator, denominator,
     output reg  [47:0] reduced_num, reduced_den,
@@ -27,8 +27,32 @@ module fraction_reduce (
     initial state = IDLE;
     always @(posedge clk) begin
         // 将宽减法和写回分拍，借位不直接驱动整组寄存器使能。
-        trial_result <= difference;
-        case (state)
+        if (reset)
+            trial_result <= 0;
+        else if (!clear)
+            trial_result <= difference;
+    end
+
+    always @(posedge clk) begin
+        if (reset) begin
+            state <= IDLE;
+            digits_left <= 0;
+            repeats <= 0;
+            phase <= GCD;
+            factors <= 0;
+            product <= 0;
+            n <= 0;
+            d <= 1;
+            dividend <= 0;
+            divisor_shift <= 0;
+            quotient <= 0;
+            shift <= 0;
+            reduced_num <= 0;
+            reduced_den <= 1;
+            overflow <= 0;
+        end else if (clear)
+            state <= IDLE;
+        else case (state)
             IDLE: if (start) begin
                 overflow <= 0;
                 n <= {24'b0, numerator};
@@ -122,7 +146,5 @@ module fraction_reduce (
             end
             default: state <= IDLE;
         endcase
-        // 临时数据在下次启动时覆盖，清零只需取消状态机。
-        if (clear) state <= IDLE;
     end
 endmodule

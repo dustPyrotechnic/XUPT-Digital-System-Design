@@ -3,7 +3,7 @@
 module digit_display #(
     parameter [16:0] SCAN_CYCLES = 17'd100000
 ) (
-    input  wire        clk,
+    input  wire        clk, reset,
     input  wire        booting,
     output wire        next_frame,
     input  wire [31:0] symbols,
@@ -45,20 +45,18 @@ module digit_display #(
     // 帧锁存前一拍准备新图案，八位数码管始终显示同一帧。
     assign next_frame = digit == 3'd7 && timer == SCAN_CYCLES - 17'd2;
 
-    initial begin
-        timer = 0;
-        digit = 0;
-        frame = 32'hffffffff;
-        frame_cursor = 0;
-        frame_point = 0;
-        blink_slots = 0;
-        blink_off = 0;
-        an = 8'hff;
-        ca = 8'hff;
-    end
-
     always @(posedge clk) begin
-        if (timer == SCAN_CYCLES - 1'b1) begin
+        if (reset) begin
+            timer <= 0;
+            digit <= 0;
+            frame <= 32'hffffffff;
+            frame_cursor <= 0;
+            frame_point <= 0;
+            blink_slots <= 0;
+            blink_off <= 0;
+            an <= 8'hff;
+            ca <= 8'hff;
+        end else if (timer == SCAN_CYCLES - 1'b1) begin
             timer <= 0;
             an <= 8'hff;
             digit <= digit + 1'b1;

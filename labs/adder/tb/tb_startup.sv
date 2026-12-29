@@ -16,7 +16,7 @@ module tb_startup;
             reg checked = 0;
             assign done[k] = checked;
             top #(.DEBOUNCE_CYCLES(20'd8), .SCAN_CYCLES(SLOT)) dut (
-                .CLK(clk), .SW0(1'b0), .SW15(1'b0), .SW14(1'b0), .SW13(1'b0),
+                .CLK(clk), .CPU_RESETN(1'b1), .SW0(1'b0), .SW15(1'b0), .SW14(1'b0), .SW13(1'b0),
                 .SW10(1'b0), .SW9(1'b0),
                 .PS2_CLK(1'b1), .PS2_DATA(1'b1),
                 .VGA_R(), .VGA_G(), .VGA_B(), .VGA_HS(), .VGA_VS(),
@@ -24,6 +24,7 @@ module tb_startup;
                 .LED(led), .SSEG_AN(an), .SSEG_CA(ca)
             );
             initial begin
+                @(negedge dut.reset);
                 repeat (k == 4 ? 64*8*SLOT - 6 : k*16*8*SLOT + 1) @(negedge clk);
                 keys = 5'b1 << k;
                 repeat (16*SLOT) @(negedge clk);
@@ -44,7 +45,7 @@ module tb_startup;
     wire [7:0] an, ca;
     wire [15:0] led;
     top #(.DEBOUNCE_CYCLES(20'd8), .SCAN_CYCLES(SLOT)) normal (
-        .CLK(clk), .SW0(1'b0), .SW15(1'b0), .SW14(1'b0), .SW13(1'b0),
+        .CLK(clk), .CPU_RESETN(1'b1), .SW0(1'b0), .SW15(1'b0), .SW14(1'b0), .SW13(1'b0),
         .SW10(1'b0), .SW9(1'b0),
         .PS2_CLK(1'b1), .PS2_DATA(1'b1),
         .VGA_R(), .VGA_G(), .VGA_B(), .VGA_HS(), .VGA_VS(),
@@ -58,6 +59,8 @@ module tb_startup;
     end
 
     initial begin
+        @(negedge normal.reset);
+        @(negedge clk);
         for (int frame = 0; frame <= 64; frame++) begin
             reg [15:0] expected_led;
             reg [7:0] expected_ca;

@@ -3,7 +3,7 @@
 
 // 记录最近一次实际算术运算的逐位结果。回放只读快照，不改变 ALU 时钟或累计值。
 module trace_player (
-    input  wire        clk, clear, frame_start,
+    input  wire        clk, reset, clear, frame_start,
     input  wire        start, commit_result, trace_valid,
     input  wire [3:0]  pending,
     input  wire [63:0] trace_data,
@@ -22,11 +22,31 @@ module trace_player (
     wire significant = op == 4 ? (|captured) : op == 8 ? (|captured[35:32]) :
                        (|captured[13:0]) || write_index == 9;
     always @(posedge clk) begin
-        write_sample <= trace_valid && !clear;
-        if (trace_valid) captured <= trace_data;
-        if (write_sample) samples[write_index] <= captured;
-        sample <= samples[index];
-        if (clear) begin
+        // 样本 RAM 不清零；仅在完整录制提交后允许回放，提交当拍预读首步。
+        if (reset) begin
+            write_sample <= 0;
+            captured <= 0;
+            sample <= 0;
+        end else begin
+            write_sample <= trace_valid && !clear;
+            if (trace_valid) captured <= trace_data;
+            if (write_sample) samples[write_index] <= captured;
+            if (recording && commit_result) sample <= samples[first];
+            else if (valid) sample <= samples[index];
+        end
+    end
+
+    always @(posedge clk) begin
+        if (reset) begin
+            op <= 0;
+            recording <= 0;
+            playing <= 0;
+            index <= 0;
+            write_index <= 0;
+            found <= 0;
+            first <= 0;
+            frames <= 0;
+        end else if (clear) begin
             op <= 0;
             recording <= 0;
             playing <= 0;
@@ -98,7 +118,10 @@ module trace_player (
                          sample[14] ? `ZH_SUB : `ZH_ADD;
     wire [23:0] status = playing ? `ZH_PLAY : index == last ? `ZH_DONE : `ZH_PAUSE;
     always @(posedge clk) begin
-        if (frame_start) begin
+        if (reset) begin
+            title <= 0;
+            detail <= 0;
+        end else if (frame_start) begin
             if (!valid) begin
                 title <= {`ZH_TRACE, {32{" "}}};
                 detail <= {`ZH_HINT, {18{" "}}};

@@ -6,12 +6,13 @@ module tb_top;
     localparam integer WINDOW = 256;
     localparam [4:0] LEFT = 1, RIGHT = 2, UP = 4, CENTER = 8, DOWN = 16;
     reg clk = 0, sw0 = 0, sw15 = 0, sw14 = 0, sw13 = 0, sw10 = 0, sw9 = 0;
+    reg cpu_reset_n = 1;
     reg [4:0] keys = 0;
     wire [7:0] an, ca;
     wire [15:0] led;
 
     top #(.DEBOUNCE_CYCLES(20'd8), .SCAN_CYCLES(SLOT), .WINDOW_CYCLES(WINDOW)) dut (
-        .CLK(clk), .SW0(sw0), .SW15(sw15), .SW14(sw14), .SW13(sw13),
+        .CLK(clk), .CPU_RESETN(cpu_reset_n), .SW0(sw0), .SW15(sw15), .SW14(sw14), .SW13(sw13),
         .SW10(sw10), .SW9(sw9),
         .PS2_CLK(1'b1), .PS2_DATA(1'b1),
         .VGA_R(), .VGA_G(), .VGA_B(), .VGA_HS(), .VGA_VS(),
@@ -100,6 +101,8 @@ module tb_top;
     initial begin
         $dumpfile("build/tb_top.vcd");
         $dumpvars(0, tb_top);
+        @(negedge dut.reset);
+        @(negedge clk);
         repeat (64*8*SLOT) @(negedge clk);
         // 二进制同样从个位编辑，右移从个位绕到最高位，上下均只翻转当前位。
         check_frame(32'hfffffff0, 1, 0);
@@ -281,6 +284,28 @@ module tb_top;
         tap(CENTER); check_stored(8);
         tap(LEFT); tap(UP); tap(CENTER); check_stored(0);
         check_frame(32'hfffff111, 0, 0, 8'h02);
+        // 保持拨片不动，运算符不能在重启后被当作新事件。
+        sw14 = ~sw14; check_marker(1);
+        cpu_reset_n = 0;
+        repeat (6) @(negedge clk);
+        if ({led, an, ca, dut.busy, dut.pending, dut.digits, dut.cursor} !==
+            {16'd0, 16'hffff, 1'b0, 4'd0, 28'd0, 7'd1})
+            $fatal(1, "reset did not blank panel and clear calculator");
+        if ({dut.VGA_R, dut.VGA_G, dut.VGA_B, dut.VGA_HS, dut.VGA_VS} !== {12'b0,2'b11})
+            $fatal(1, "VGA not blank during reset");
+        cpu_reset_n = 1;
+        repeat (9) @(negedge clk);
+        if (led !== 0) $fatal(1, "early release");
+        repeat (2) @(negedge clk);
+        if (led !== 16'h0180) $fatal(1, "startup did not restart from center LEDs");
+        repeat (64*8*SLOT) @(negedge clk);
+        check_marker(0); check_stored(0);
+        tap(UP);
+        if (dut.digits !== 1) $fatal(1, "first press after reset lost");
+        sw0 = 1;
+        repeat (HOLD) @(negedge clk);
+        if (dut.digits !== 0 || dut.booting || led !== 1 || dut.x == 0)
+            $fatal(1, "SW0 should clear arithmetic without restarting display");
         $display("PASS: binary and decimal arithmetic, divide-by-zero recovery, blink, signed fractions, clear, overflow, LEDs and mode reset");
         $finish;
     end
