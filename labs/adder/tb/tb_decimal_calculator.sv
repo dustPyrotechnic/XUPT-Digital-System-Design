@@ -22,6 +22,16 @@ module tb_decimal_calculator;
     calculator dut (.decimal_mode(1'b1), .edit_key(8'b0), .*);
     always #5 clk = ~clk;
 
+    integer trace_count;
+    reg [63:0] last_trace;
+    always @(posedge clk) begin
+        if (launch) trace_count <= 0;
+        else if (trace_valid) begin
+            trace_count <= trace_count + 1;
+            last_trace <= trace_data;
+        end
+    end
+
     task automatic check(input [27:0] bcd, input bit sign,
                          input [6:0] pos, input bit ov, input [6:0] dp = 0);
         if ({digits, negative, cursor, overflow, point, divide_by_zero} !==
@@ -71,12 +81,12 @@ module tb_decimal_calculator;
         end while (n);
     endtask
 
-    task automatic nines;
+    task automatic nines(input bit previous_overflow = 0);
         repeat (7) begin
             key(DOWN);
             key(LEFT);
         end
-        check(28'h9999999, 0, 1, 0);
+        check(28'h9999999, 0, 1, previous_overflow);
     endtask
 
     integer i;
@@ -193,8 +203,44 @@ module tb_decimal_calculator;
         center(MUL); number(3); center(DIV); number(4); center(EQ); check(28'h375, 1, 0, 0, 8);
         center(PLUS); number(1); center(EQ); check(28'h625, 0, 0, 0, 8);
         number(1); center(DIV); number(3); center(EQ); check(28'h333333, 0, 0, 0, 64);
+        if (trace_count !== 16 || last_trace !== {28'b0,4'd3,32'd1})
+            $fatal(1, "wrong final quotient digit or remainder");
         center(EQ); check(28'h333333, 0, 0, 0, 64);
         center(MUL); number(3); center(EQ); check(1, 0, 0, 0);
+        if (trace_count !== 7 || last_trace !== {28'd1,36'b0})
+            $fatal(1, "partial product must include the fractional carry");
+        // 只看 1 ÷ 3 × 3 的显示值无法区分精确恢复与舍入成 1。
+        center(MINUS); number(1); center(MUL); number(1000000); center(EQ);
+        check(0, 0, 0, 0);
+        number(1); center(DIV); number(3); center(MINUS); number(1); center(MUL);
+        number(3); center(PLUS); number(2); center(MUL); number(1000000); center(EQ);
+        check(0, 0, 0, 0);
+
+        // 结果小于第九位，显示为零也必须保留符号和余量。
+        number(0); center(MINUS); number(1); center(DIV); nines(); center(DIV);
+        nines(); center(EQ); check(0, 0, 0, 0);
+        // 约分前分母超过 48 位，但 8 能与分子约掉。
+        center(DIV); number(8); center(MUL); nines(); center(MUL); nines(); center(EQ);
+        check(28'h125, 1, 0, 0, 8);
+
+        // 分母 (9999999)^2 × 3 无法约到 48 位，报溢出并保留除以 3 前的值。
+        number(1); center(DIV); nines(); center(DIV); nines(); center(PLUS);
+        number(1); center(DIV); number(3); center(EQ); check(1, 0, 0, 1);
+        center(MINUS); number(1); center(MUL); nines(1); center(MUL); nines(1);
+        center(EQ); check(1, 0, 0, 1);
+
+        // 乘法也需要约分，否则循环会耗尽分母位宽。
+        number(1);
+        repeat (4) begin
+            center(DIV); nines(); center(MUL); number(3333333);
+        end
+        center(MUL); number(81); center(EQ); check(1, 0, 0, 0);
+
+        // 在产生最后一个商位之后清零，不允许约分结果写回下一条算式。
+        number(1); center(DIV); nines(); key(CENTER);
+        repeat (80) @(negedge clk);
+        reset_calc();
+        number(5); center(DIV); number(2); center(EQ); check(28'h25, 0, 0, 0, 2);
         number(2); center(DIV); number(3); center(EQ); check(28'h666667, 0, 0, 0, 64);
         number(1); center(DIV); number(2000000); center(EQ); check(1, 0, 0, 0, 64);
         center(MINUS); number(10); center(EQ); check(28'h10, 1, 0, 0);

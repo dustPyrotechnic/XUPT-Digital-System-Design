@@ -27,8 +27,8 @@ task trial_division;
             stream[3:0] <= stream[3:0] + 1'b1;
             state <= SERIAL;
         end else if (remaining == 0) begin
-            value <= stream;
-            state <= FINISH;
+            // 末次余数仍在 value，约分单元采样后才可用商覆盖它。
+            state <= REDUCE;
         end else
             state <= DIV_SHIFT;
     end
