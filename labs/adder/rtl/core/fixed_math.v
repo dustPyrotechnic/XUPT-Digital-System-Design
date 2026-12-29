@@ -26,14 +26,19 @@ module fixed_math (
     wire smaller = value[63:36] < entry;
     wire unlike = negative ^ (op == MINUS);
 
-    // 同一条逐位加减通路也用于乘法累加和长除法试减。十六拍后操作数转回原位。
+    // 四种运算共用一组寄存器，下面的任务均由同一个时钟过程调用。
     wire [3:0] radix = decimal_mode ? 4'd10 : 4'd2;
     wire [4:0] a = {1'b0, value[3:0]};
     wire [4:0] b = {1'b0, operand[3:0]};
-    wire [4:0] raw = subtract ? a - b - {4'b0, carry} : a + b + {4'b0, carry};
-    wire next_carry = subtract ? raw[4] : (raw >= {1'b0, radix});
-    wire [3:0] corrected = subtract ? raw[3:0] + radix : raw[3:0] - radix;
-    wire [3:0] digit = next_carry ? corrected : raw[3:0];
+    wire last_digit = step == 15;
+
+    `include "rtl/core/arithmetic/addition.vh"
+    `include "rtl/core/arithmetic/subtraction.vh"
+    `include "rtl/core/arithmetic/multiplication.vh"
+    `include "rtl/core/arithmetic/division.vh"
+
+    wire next_carry = subtract ? borrow_out : carry_out;
+    wire [3:0] digit = subtract ? difference_digit : sum_digit;
 
     // 只在一位确定时取样，不记录乘除内部的每一拍试算。
     wire sum_step = state == SERIAL && after_serial == FINISH;
@@ -67,24 +72,8 @@ module fixed_math (
                         negative <= 0;
                         state <= FINISH;
                     end
-                    MUL: begin
-                        operand <= value;
-                        value <= 0;
-                        stream <= aligned;
-                        remaining <= 7;
-                        subtract <= 0;
-                        after_serial <= MUL_ADD;
-                        state <= MUL_SHIFT;
-                    end
-                    DIV: begin
-                        operand <= {36'b0, entry};
-                        stream <= value;
-                        value <= 0;
-                        remaining <= 16;
-                        subtract <= 1;
-                        after_serial <= DIV_TRIAL;
-                        state <= DIV_SHIFT;
-                    end
+                    MUL: start_multiplication;
+                    DIV: start_division;
                     default: begin
                         // 异号时只做大数减小数，避免负的中间余量。
                         operand <= unlike && smaller ? value : aligned;
@@ -99,49 +88,21 @@ module fixed_math (
                 endcase
             end
             SERIAL: begin
-                value <= {digit, value[63:4]};
+                if (subtract)
+                    subtract_step;
+                else
+                    add_step;
+
+                // 右操作数循环移位，16 拍后复原，供乘法累加和除法试减复用。
                 operand <= {operand[3:0], operand[63:4]};
                 step <= step + 1'b1;
-                carry <= next_carry;
-                if (step == 15) begin
-                    overflow <= overflow || (!subtract && next_carry);
-                    carry <= 0;
+                if (last_digit)
                     state <= after_serial;
-                end
             end
-            // 从乘数最高位开始：部分积左移一位，再加该位次数的被乘数。
-            MUL_SHIFT: begin
-                overflow <= overflow || (|value[63:60]);
-                value <= {value[59:0], 4'b0};
-                stream <= {stream[59:0], 4'b0};
-                repeats <= stream[63:60];
-                remaining <= remaining - 1'b1;
-                state <= MUL_ADD;
-            end
-            MUL_ADD: begin
-                if (repeats != 0) begin
-                    repeats <= repeats - 1'b1;
-                    state <= SERIAL;
-                end else
-                    state <= remaining == 0 ? FINISH : MUL_SHIFT;
-            end
-            // stream 高端依次送出被除数，低端原位收回商。每次落下一位后余量最多八位。
-            DIV_SHIFT: begin
-                value <= {value[59:0], stream[63:60]};
-                stream <= {stream[59:0], 4'b0};
-                remaining <= remaining - 1'b1;
-                state <= DIV_TRIAL;
-            end
-            DIV_TRIAL: begin
-                if (value[31:0] >= operand[31:0]) begin
-                    stream[3:0] <= stream[3:0] + 1'b1;
-                    state <= SERIAL;
-                end else if (remaining == 0) begin
-                    value <= stream;
-                    state <= FINISH;
-                end else
-                    state <= DIV_SHIFT;
-            end
+            MUL_SHIFT: shift_product;
+            MUL_ADD:   accumulate_product;
+            DIV_SHIFT: shift_remainder;
+            DIV_TRIAL: trial_division;
             FINISH: begin
                 negative <= negative && (value != 0);
                 state <= IDLE;

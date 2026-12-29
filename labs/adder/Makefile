@@ -4,6 +4,7 @@ PART := xc7a100tcsg324-1
 BOARD := nexys_a7_100
 DB := $(OPENXC7)/share/nextpnr/external/prjxray-db/artix7
 RTL := $(wildcard rtl/*.v rtl/*/*.v rtl/*/*/*.v)
+HEADERS := $(wildcard rtl/core/arithmetic/*.vh) rtl/display/zh_labels.vh
 XDC := xdc/nexys4ddr.xdc
 CASES := keypad calculator switch_control decimal_calculator startup top ps2_keyboard vga_scan terminal
 
@@ -35,7 +36,7 @@ build:
 bit: build/top.bit
 	file $<
 
-build/top.json: $(RTL) rtl/display/zh_labels.vh rtl/display/hanzi.mem Makefile | build
+build/top.json: $(RTL) $(HEADERS) rtl/display/hanzi.mem Makefile | build
 	"$(OPENXC7)/oss-cad-suite/bin/yosys" -ql build/yosys.log \
 		-p 'synth_xilinx -arch xc7 -top top -flatten -dff; write_json $@' $(RTL)
 
