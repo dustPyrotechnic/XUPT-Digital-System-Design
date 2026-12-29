@@ -56,7 +56,7 @@ module vga_text (
     reg [7:0] pixels;
     // 高位选择汉字页。按行读出完整 16 像素，与 ASCII 的点阵寄存器同拍。
     (* rom_style = "block" *) reg [15:0] hanzi [0:2047];
-    initial $readmemh("rtl/hanzi.mem", hanzi);
+    initial $readmemh("rtl/display/hanzi.mem", hanzi);
     reg [15:0] hanzi_row;
     reg is_hanzi;
     wire ink = is_hanzi ? hanzi_row[~x[3:0]] : pixels[~font_x];

@@ -15,7 +15,7 @@ if {[info exists ::env(PART)]} { set part $::env(PART) }
 set out_dir [file join $root_dir build]
 file mkdir $out_dir
 
-set rtl_files [concat [glob -nocomplain rtl/*.v] [glob -nocomplain rtl/*.sv]]
+set rtl_files [glob -nocomplain rtl/*.{v,sv} rtl/*/*.{v,sv} rtl/*/*/*.{v,sv}]
 set xdc_files [glob -nocomplain xdc/*.xdc]
 
 if {[llength $rtl_files] == 0} {

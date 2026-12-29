@@ -1,5 +1,5 @@
 `timescale 1ns/1ps
-`include "rtl/zh_labels.vh"
+`include "rtl/display/zh_labels.vh"
 
 // 记录最近一次实际算术运算的逐位结果。回放只读快照，不改变 ALU 时钟或累计值。
 module trace_player (

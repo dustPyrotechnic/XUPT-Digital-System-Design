@@ -1,5 +1,5 @@
 `timescale 1ns/1ps
-`include "rtl/zh_labels.vh"
+`include "rtl/display/zh_labels.vh"
 
 module calc_screen (
     input  wire clk, clear, decimal_mode, num_lock,
